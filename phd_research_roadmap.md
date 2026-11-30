@@ -7489,3 +7489,117 @@ Hypothesis: A1 is enough (to test, not a claim). (Arm names A1 to A4 are new her
 5. Check that the VLAN and spoofing claims (general knowledge) hold against references before citing.
 6. Resolve the open items from Section 134 (the user's simulation numbers, the meaning of "possibility belief", the table PPO and DDQN by no belief, real belief and perfect perception).
 7. Carry forward all earlier open items.
+
+---
+
+## UPDATE — 30 November 2026, Part 2 (new section only; everything above is unchanged)
+
+### 146. Hierarchical PPO, what CAGE is, and contribution N1 explained in depth
+
+**Status:** study notes plus the first deep explanation of the Section 145 contributions (one per session). Facts about CAGE and the CAGE 2 winners come from the Palmer et al. and Vyas et al. full texts read in this chat, plus the CAGE 2 GitHub page and arXiv 2407.05775 (CAGE 2 wrapped spaces). Items marked (suggestion) are mine. Items marked (verify) are general knowledge. Example numbers are illustrative.
+
+#### A. Hierarchical PPO: what is different from normal PPO
+- The PPO algorithm is unchanged. What changes is the shape of the decision-maker.
+- **Flat PPO:** one policy network sees the situation and picks the action (one guard doing everything).
+- **Hierarchical PPO:** two levels.
+  - **Specialists (lower level):** several policies, each good at one kind of situation, each trained with ordinary PPO.
+  - **Controller (upper level):** decides which specialist handles the current situation. It does not pick the low-level action.
+- Picture: a hospital. Flat = one general doctor for everyone. Hierarchical = a triage nurse (controller) sends each patient to the right specialist. The specialists are trained normally; the new part is the routing.
+- **How the CAGE 2 winners used it:** one PPO specialist per known attacker, plus a controller choosing which specialist to load. Cardiff used a hand-written fingerprinting rule as controller; Mindrake used an RL-trained controller. Mindrake's specialists were pre-trained separately against each of the two adversaries (B_line and Meander) and tested against the same adversaries.
+
+| | Flat PPO | Hierarchical PPO |
+|---|---|---|
+| Networks | one policy (+ critic) | several specialists + a controller |
+| Training | one policy learns everything | each specialist learns its own case |
+| Strength | simple, one thing to tune | each specialist becomes very good at its case |
+| Weakness | one network juggles very different situations | only covers cases that have a specialist |
+
+- **Key weakness for us:** a never-seen attacker still has to be routed to one of the existing specialists, because the controller has no "none of the above" door. This is the 0-day problem.
+
+#### B. What CAGE is
+- **CAGE = Cyber Autonomy Gym for Experimentation.** Public challenges run since 2021 by TTCP (The Technical Cooperation Program), built on the CybORG gym.
+- TTCP is, as far as I know, a defence science cooperation between the US, UK, Canada, Australia and New Zealand (verify).
+
+| Challenge | Scenario |
+|---|---|
+| CAGE 1 and 2 | Enterprise network with user, enterprise and operational subnets. Red starts inside on a user host and tries to reach the operational server; a Green agent represents normal users |
+| CAGE 3 | Swarm of 18 drones forming a mobile ad-hoc network; needs decentralized (multi-agent) defense |
+| CAGE 4 | Base station on a segmented network; several cooperating defender agents, bandwidth limits |
+
+- **CAGE 2 scale:** with the standard wrapper the defender sees 52 numbers and picks from 145 actions; each round is cut at 30, 50 or 100 steps.
+- **Why it matters for us:** CAGE is the field's standard benchmark, so reviewers compare against it. Its weak spot is that entries are scored against a few scripted attackers, and that weak spot is our opening (held-out families, adaptive attacker).
+
+#### C. Contribution N1: belief-gated hierarchical policy (known-attack specialists + an "unknown" fallback)
+
+**C1. The problem in plain words.** A hospital has specialists for heart attacks, strokes and broken bones. A patient arrives with symptoms that fit none of them. A triage nurse who can only choose among the three still sends the patient to one (say the cardiologist, because the chest hurts a little), and the patient gets the wrong treatment. The CAGE-style controller is that nurse. Our DS belief has the missing door: mass on U (unknown), Omega (no evidence) and K (conflict). N1 lets the belief be the triage nurse, with an extra door labeled "unknown: handle carefully".
+
+**C2. Structure.**
+```
+traffic window -> frozen viewers -> DS belief (N, DDoS, Mirai, Recon, ..., U, Omega, K)
+                                         |
+                                   controller (reads the belief)
+        DDoS specialist | Mirai specialist | Recon specialist | ... | Unknown fallback
+               (each one is a PPO policy over the same action ladder)
+                                         |
+                                       action
+```
+
+**C3. Real-time example (one smart home, one night; known families DDoS, Mirai, Recon).**
+- **02:13, the camera's outgoing traffic floods.** Belief: DDoS 0.80, U 0.05, Omega 0.10, K low. The controller sends it to the DDoS specialist, which has learned that floods hurt fast and rate-limiting works. It rate-limits within one step.
+- **03:40, the smart plug makes slow, oddly timed connections to devices it never talked to.** Belief: Recon 0.25, Mirai 0.10, U 0.45, Omega 0.15, K medium.
+
+| Controller | What happens |
+|---|---|
+| CAGE-style (most likely known family) | Recon wins among the known families, so the Recon specialist takes over. It has learned to watch scans patiently to avoid false blocks, so it waits. If this is a new worm, it spreads meanwhile |
+| Belief controller (N1) | Too much mass on U, so the fallback takes over: cheap, reversible steps (probe, rate-limit), escalating only if the belief keeps rising |
+
+- **04:05, a known Mirai variant with odd timing.** Belief: Mirai 0.55, U 0.30. If the "unknown" threshold is too sensitive, this goes to the fallback, which is slower than the Mirai specialist. Choosing that threshold is a real trade-off.
+
+**C4. When specialists help (and when they don't).** Specialists pay off only if families need different responses. All share the same ladder (wait, rate-limit, block, isolate), so they differ in how and when they climb it:
+
+| Family | Sensible habit |
+|---|---|
+| DDoS | climb fast; floods do damage every second |
+| Mirai (spreads) | isolate the infected device early, before it infects neighbors |
+| Recon | climb slowly; scans are often harmless, and early blocks create false isolations |
+| Unknown | cheap and reversible first, gather evidence, escalate only if the belief keeps rising |
+
+If all families need the same habit, the hierarchy adds nothing and the flat policy (H1) will match it. That is a valid result.
+
+**C5. Design choices (suggestions).**
+1. **Hard switch vs soft mix:** hard switch sends the window to one specialist; soft mix blends the specialists' action probabilities weighted by the belief (e.g. 0.25 Recon + 0.10 Mirai + 0.65 fallback for the U and Omega share). Soft is smoother, hard is easier to explain. Test both.
+2. **Training the fallback:** true unknowns cannot be trained on. Start with a hand-written cautious rule (probe, then rate-limit, escalate if U keeps rising). Later, train it with PPO on episodes with deliberately degraded viewers or a hidden attack family.
+3. **Stop flip-flopping:** if the belief hovers near a threshold, the controller may switch every window. Use a minimum stay (e.g. 3 steps) or separate "enter fallback" and "leave fallback" thresholds.
+4. **Thresholds:** choose on validation data from known families only, never on held-out families.
+
+**C6. How to test it.** (Arm names H1 to H3 are new; do not confuse with G1 to G5, D1 to D3 or A1 to A4.)
+
+| Arm | Controller |
+|---|---|
+| H1 | none: one flat PPO reading the belief (same as G3) |
+| H2 | picks the most likely known family (CAGE-style) |
+| H3 | belief with an unknown fallback (N1) |
+
+- **Fairness:** H1 gets the same total training steps as all of H3's specialists combined; same reward, ladder, environment and seeds for all.
+- **Pass rule (write the numbers before running):** H3 beats H2 on held-out families (less damage, faster containment) and loses no more than a preset margin on known families compared with H2 and H1.
+
+| Outcome | What to report |
+|---|---|
+| H3 beats H2 on unknowns, ties on knowns | the unknown fallback is the useful part |
+| H1 ties H3 everywhere | hierarchy adds nothing over a flat policy that already reads U (clean negative result) |
+| H3 loses on known families | the unknown threshold is too sensitive; report the trade-off curve |
+
+**C7. Risks.**
+- Cost: 7 attack categories mean 7 specialists plus the fallback, so more training and tuning.
+- The fallback decides everything, and it never sees a real unknown during training.
+- Novelty unconfirmed: hierarchical policies are known (CAGE winners). Routing to an unknown fallback may exist in the open-set or options literature; not searched. Run the database sweep before any claim.
+
+**C8. Check question and reference answer (not yet answered by me).**
+- Question: in the 03:40 example, why would the CAGE-style controller pick the Recon specialist although Recon is only 0.25? Which number tells the belief controller not to trust that choice?
+- Reference answer: the CAGE-style controller only compares the known families (Recon 0.25 vs Mirai 0.10), so Recon wins by default; the U mass it ignores is larger than either. The warning number is the mass on U (0.45), and together with Omega (0.15) about 0.60 of the belief says "not a known family".
+
+#### D. Open items
+1. Next session: N2 (robustness under an adaptive attacker), then N4, N3, N7, N8, N6, N5, N9, N10.
+2. Add the database sweep for N1: (hierarchical OR "options" OR "mixture of experts") AND ("reinforcement learning") AND ("open-set" OR unknown OR "novel attack") AND (intrusion OR "cyber defense" OR IoT).
+3. Decide hard switch vs soft mix, and the fallback design (rule first, learned later).
+4. Carry forward all earlier open items, including Section 145.
