@@ -7603,3 +7603,357 @@ If all families need the same habit, the hierarchy adds nothing and the flat pol
 2. Add the database sweep for N1: (hierarchical OR "options" OR "mixture of experts") AND ("reinforcement learning") AND ("open-set" OR unknown OR "novel attack") AND (intrusion OR "cyber defense" OR IoT).
 3. Decide hard switch vs soft mix, and the fallback design (rule first, learned later).
 4. Carry forward all earlier open items, including Section 145.
+
+
+---
+
+## UPDATE — 30 November 2026, Part 3 (new section only; everything above is unchanged)
+
+### 147. The ten contribution additions N1 to N10, explained for study
+
+**Status:** plain-language study notes for the list in Section 145. Each item opens with a check against this roadmap (already here / what is new). Facts about the surveys come from the Palmer et al. and Vyas et al. full texts read in chat; everything else marked (suggestion) is mine, (verify) is general knowledge. All numbers in examples are illustrative. New arm names: H1 to H3 (N1), G7 (N5); do not confuse with G1 to G6, D1 to D3 or A1 to A4.
+
+#### 147.0 Overview
+
+| N | Name | Roadmap status | Goes into | Priority | Cost |
+|---|---|---|---|---|---|
+| N1 | Belief-gated hierarchical policy (known specialists + unknown fallback) | Mostly new; formalizes arm A3 (27 Nov) | Paper 1 / conference paper 1 | High | Medium-high |
+| N2 | Adaptive-attacker test on a frozen defender | Largely in Idea F, threat model S3, Idea 18, Update 8; new = test-only version, wording, S4, viewer-diversity hypothesis | Paper 1 evaluation (as Idea F's evaluation half) | High | Low to medium |
+| N3 | Requirements and gym coverage table | New | Proposal | High (cheap) | Low |
+| N4 | Readable belief as policy input, and its price | Overlaps old XAI paper and Section 100 test; new = G3-vs-G2 "price" framing + faithfulness test | Paper 1 | High | Low |
+| N5 | Learned state abstraction arm (G7) | New | Paper 1 (optional arm) | Optional | Medium |
+| N6 | Timed block as a parameterized action | Deferred in Section 76; new = formal name + staged plan | Paper 1 extension | Medium | Low |
+| N7 | Device selection as action decomposition | Open decision in Section 76; new = branching-head option + test | Paper 1, Paper 2 | Medium (closes a decision) | Medium |
+| N8 | Curriculum as a training lever | Mostly new (only a mitigation inside Idea F before) | Papers 1 and 3 | Medium | Low |
+| N9 | Deception rung (decoy) | New | Extension | Low | Medium (simulator trust) |
+| N10 | Defender stealth in the threat model | New note | Threat model | Note only | Low |
+
+Suggested study order: N1, N2, N4, N3, N7, N8, N6, N5, N9, N10.
+
+---
+
+#### 147.1 N1. Belief-gated hierarchical policy (summary; full version in Section 146)
+
+- **Roadmap check:** mostly new. It turns arm A3 from 27 November (playbook for known families + RL for unknown) into a concrete design.
+- **Problem:** hierarchical PPO (one PPO specialist per known attacker + a controller that picks which specialist acts) won CAGE 1 and 2. Its controller has no "none of the above" door, so an unseen attacker is forced onto the wrong specialist.
+- **Idea:** the DS belief is the controller. Mass on a known family routes to that family's specialist; high mass on U, Omega or K routes to a cautious fallback (probe, rate-limit, escalate only if the belief keeps rising).
+- **Example:** at 03:40 the belief is Recon 0.25, Mirai 0.10, U 0.45, Omega 0.15. A CAGE-style controller compares only the known families, so Recon wins and its patient specialist waits while a new worm spreads. The belief controller sees 0.60 of the belief saying "not a known family" and uses the fallback.
+- **Test:** H1 flat PPO on the belief (= G3), H2 controller picks the most likely known family, H3 belief controller with unknown fallback. Pass rule: H3 beats H2 on held-out families and loses no more than a preset margin on known families.
+- **Risks:** 7 specialists + fallback to train; the fallback never sees a real unknown; novelty not searched.
+
+---
+
+#### 147.2 N2. Adaptive-attacker test on a frozen defender (recorded as Idea F's evaluation half)
+
+**Roadmap check:** largely already in the roadmap.
+
+| Already here | What it says |
+|---|---|
+| Idea F | attacker perturbs MMPP parameters to evade while still spreading; weakness catalog; league of past attackers; ranges calibrated on real data |
+| Threat model S3 (Update 17) | slow, stealthy attacker; a variant may probe the detector |
+| Idea 18 (Update 21) | slow attacker vs belief threshold vs CUSUM |
+| Update 8 open item | adaptive/mimicry attacker test, never built |
+
+**What is new:** (1) a test-only version with no self-play, cheap enough for Paper 1; (2) a search ladder ordered by cost; (3) a literature anchor (Palmer's Q8, critique of scoring against scripted attackers); (4) correct wording; (5) a new threat-model scenario S4; (6) the hypothesis that a panel of different viewers is harder to fool.
+
+**Problem in plain words.** A goalkeeper trains against a penalty taker who always shoots left and saves everything. In a real match the opponent has watched his videos and shoots right. Testing an agent against fixed attackers is the same: CAGE entries were scored against rules-based Red agents, which rewards overfitting to them.
+
+| Test | Question |
+|---|---|
+| Known families | handles attacks it trained on? |
+| Held-out families (0-day test) | handles an attack it never saw? |
+| Adaptive attacker (N2) | survives an attacker who studies it and searches for its weak spot? |
+
+A held-out family is unknown but does not react to the defender. An adaptive attacker does. These are different dangers.
+
+**Idea.**
+1. Freeze the defender (policy, viewers, belief).
+2. Give an attacker knobs within realistic limits.
+3. Let it search for the settings that hurt the defender most, within a fixed budget of tries.
+4. Report the normal return (standard attacks), the worst-case return (worst attacker found), and the gap.
+
+**Real-time example (Mirai-like; mission: infect at least 3 devices in 10 minutes).** Knobs: scan rate, burst pattern (MMPP parameters), spacing between attempts, mimicry of the camera's normal rhythm, start time.
+
+| Attacker setting | What the defender sees | Return | Infected |
+|---|---|---|---|
+| Standard fast scans | huge GRU residual, high Mirai mass, isolates in 2 steps | -1.2 | 0 |
+| One attempt per 2 s | weaker residual, belief rises over 6 steps, then blocks | -2.0 | 1 |
+| One attempt every 6 s | step is 5 s, so most windows hold 0 or 1 attempt and look almost normal; the belief never builds | -4.8 | 3 |
+| Copies the camera's burst rhythm | GRU says normal, MMPP fit for normal is poor, so K rises; agent rate-limits | -2.6 | 1 |
+
+The table itself is the deliverable: a map of weak spots, each pointing at a fix to test (longer belief memory, a longer window, a counter of slow repeated contacts). The last row is the new hypothesis: fooling one viewer raises the conflict K with the others.
+
+**Three rules.**
+1. **The attacker must still accomplish its mission.** Otherwise "do nothing" is the best evasion.
+2. **Knob ranges come from real attack data** (CICIoT2023, N-BaIoT). An attacker that exploits a simulator quirk has found a bug, not a weakness, so check that found attacks are plausible.
+3. **Do not call it "exploitability".** That assumes a zero-sum game, and ours is not (false-isolation and action costs hurt us without helping the attacker; Palmer notes the same for CAGE 2). The search also finds a bad attacker, not necessarily the worst. Name: "worst-case return found within a budget of B tries" (a lower bound).
+
+**Search ladder (cheap first).** Full game-theoretic methods (approximate double oracle, PSRO) are costly; Palmer reports more than 20 best-response iterations even on Kuhn poker and more than 200 on Leduc.
+
+| Level | Method | When |
+|---|---|---|
+| 1 | random or grid search (e.g. 200 settings x 5 seeds) | start here |
+| 2 | smarter optimizer (Bayesian or evolutionary) | if level 1 finds nothing |
+| 3 | small RL attacker that adjusts during the episode | only if needed |
+| 4 | full self-play with a pool of past attackers (Idea F) | extension |
+
+**Optional hardening.** Add the worst attackers found to training, retrain, run a fresh search with new seeds; check that the gap shrinks and that held-out-family performance did not drop (hardening can make the agent jumpy).
+
+**Threat-model addition: S4.** An attacker who can test the frozen defender many times (black-box) and adapt. Update 17 assumed attackers do not know the thresholds; S4 removes that assumption for the test.
+
+**Comparison across arms (same budget):** G1 (no belief, expected easiest to fool), G3 (DS belief), H3 (N1), G2 (LSTM memory, may catch slow attacks). Pass rule example (fix numbers before running): the belief arm's worst-case return is at least X% closer to its normal return than G1's.
+
+**Risks:** simulator quirks; search cost (each try needs full episodes); worst case is only a lower bound; overlap with Idea F (keep N2 = evaluation, Idea F = training); novelty (adversarial testing of RL agents exists, e.g. Gleave et al. adversarial policies, red agents in CybORG; the possible twist is a data-bounded IoT traffic attacker against a belief-driven defender; not searched).
+
+**Check question:** why did the "one attempt every 6 s" attacker work, given a 5 s step, and what would you change first?
+**Reference answer:** most windows contain zero or one attempt, so each window looks normal and the belief fades (keep factor k) before evidence accumulates. Cheapest first fix: longer belief memory (larger k, defined in seconds), then a viewer feature counting slow repeated contacts to new peers. Test each against the same attacker budget.
+
+---
+
+#### 147.3 N3. Requirements and gym coverage table
+
+**Roadmap check:** new.
+
+**Problem in plain words.** Reviewers and committees ask "did you consider X?". Without a map, every missing item looks like an oversight. A house inspector's checklist (roof, wiring, plumbing) does not mean every box is ticked; it means you know which ones are not and why.
+
+**Idea.** One half-page table that scores your work against three published checklists:
+- **Vyas et al. agent requirements (A.x)** for your agent;
+- **Vyas et al. gym requirements (G.x)** and **Palmer et al.'s 11 gym properties** for your simulator;
+- **AICA functions** (NATO's reference architecture, used by both surveys).
+
+**Draft scoring (suggestion; to be checked with the supervisor).**
+
+| Checklist item | Our status | Why |
+|---|---|---|
+| A.1.1 generalize decisions | Yes | held-out families, cross-dataset |
+| A.1.2 adapt to structural change | Partial | fixed slots + presence masks; joining devices not yet tested |
+| A.1.3 sim-to-real | Partial | real held-out data, no emulator |
+| A.2.1 sequential decisions | Yes | POMDP, PPO |
+| A.2.3 deep architecture | Yes | |
+| A.2.4 explainable | Partial | readable belief (N4); policy still a black box |
+| A.3.1 continual learning | Partial | frame upgrade (Section 89) planned |
+| A.4.1 multi-agent | Planned | Paper 3 |
+| A.6.1 adversarial training | Partial | N2 test; hardening optional |
+| A.6.2 variety of attacks | Yes | CICIoT2023 categories |
+| A.6.3 algorithmic attacks on the agent | No | Backup D |
+| A.6.4 deception | No | N9 |
+| Palmer: high fidelity | No | abstract simulator |
+| Palmer: representative actions | Partial | 4-rung ladder (N6, N7 extend it) |
+| Palmer: emulator | No | |
+| Palmer: source code available | Planned | release with the paper |
+| Palmer: trainable blue / red | Yes / Partial | red = N2 search |
+| Palmer: adversarial learning | Partial | N2 |
+| Palmer: cooperative learning | Planned | Paper 3 |
+| Palmer: stochastic transitions | Yes | MMPP |
+| Palmer: partially observable | Yes | |
+| Palmer: graph-based observations | No | Paper 3 option |
+| AICA: sensing and world state | Yes | viewers + belief |
+| AICA: action selection | Yes | ladder |
+| AICA: collaboration and negotiation | Planned | Paper 3 |
+| AICA: stealth | No | N10 |
+| AICA: resistant to compromise | No | Backup D |
+
+**How to use it:** in the proposal and related-work section. "No" rows are honest scope limits that point to future work.
+
+**Risks:** self-scoring is subjective, so define "Partial" in a footnote; Vyas's checklist is from 2023, so note that some rows may be dated.
+
+**Check question:** why include rows you score "No"?
+**Reference answer:** they show you know the gap exists, pre-empt the reviewer, and justify the future-work list.
+
+---
+
+#### 147.4 N4. Readable belief as the policy input, and what it costs
+
+**Roadmap check:** overlaps the demoted XAI paper (old Paper 3), the committee answer "XAI is mostly an add-on" (Section 12), and the Section 100 mechanism test (zero U, Omega or K at test time). New: the "readability at what price" framing (G3 vs G2) and a faithfulness test.
+
+**Problem in plain words.** A security operator must trust an automatic block before letting it run. Vyas et al. describe explainability as essential before an agent can be certified for a SOC, and note that none of the CAGE 1 and 2 entries provided any. A recurrent agent's memory is 64 or 128 numbers nobody can read. It is like asking a pilot to fly from raw engine sensor voltages instead of a dashboard.
+
+**Idea.** In G3 the policy's input is a belief whose numbers have names (U, Omega, K, mass per family). So every action can be logged with the belief values behind it, and a counterfactual check shows which number actually drove it.
+
+**Real-time example (the 03:40 decision).**
+
+| Arm | Log line an operator sees |
+|---|---|
+| G3 (belief) | "Rate-limit plug. Belief: Recon 0.25, Mirai 0.10, U 0.45, Omega 0.15, K 0.20. Counterfactual: with U set to 0.05, the policy would have waited, so the action was driven by the unknown mass." |
+| G2 (LSTM) | "Rate-limit plug. Hidden state: [0.13, -0.80, 0.42, ...]" |
+
+**Two tests.**
+1. **The price of readability:** compare G3 and G2 (and G4) on return, containment and false isolation. If G3 is about equal to G2, readability is free; if G2 is clearly better, report the price.
+2. **Faithfulness:** perturb each belief input slightly and measure how much the action probabilities change. An explanation is faithful only if the numbers it names are the ones that change the action. Printing the belief shows what the agent saw; the counterfactual shows what it used.
+
+**Limits (say them openly):**
+- the policy network is still a black box; claim a readable input and input-level explanations, not an explainable policy;
+- a readable but miscalibrated belief misleads (link to candidate 7, calibrated unknown belief);
+- a small study with real operators would be stronger but is out of scope (suggestion: optional).
+
+**Check question:** why is a counterfactual check more convincing than simply printing the belief?
+**Reference answer:** printing shows the inputs; the counterfactual shows which input changed the decision, so it tests whether the explanation is true.
+
+---
+
+#### 147.5 N5. Learned state abstraction as an extra arm (G7)
+
+**Roadmap check:** new.
+
+**Problem in plain words.** If G3 (DS belief) beats G1 (raw features), there are two possible reasons: (a) any compact summary helps a policy, or (b) the evidential structure (U, Omega, K) helps. Without a control you cannot tell which. It is like a student doing better with a teacher's summary sheet: is it because the sheet is short, or because its headings ("what's unknown", "what conflicts") are the right ones?
+
+**Idea.** Train an autoencoder on window features (training split only, without held-out families), take a latent of the same size as the belief block (about 12 numbers), freeze it, and feed it to PPO as arm G7. Palmer et al. note that state-abstraction methods had not been evaluated on cyber-defence environments.
+
+| Arm | Policy input |
+|---|---|
+| G1 | raw window features |
+| G5 | raw viewer outputs stacked |
+| G7 | learned compact summary (unnamed numbers) |
+| G3 | DS belief (named numbers) |
+
+| Outcome | Reading |
+|---|---|
+| G7 ≈ G3 | compression is what helps; the evidential structure adds little |
+| G3 > G7, especially on held-out families | the structure (U, Omega, K) matters |
+| G7 > G3 | learned features capture more; consider combining |
+
+**Fairness:** same latent size as the belief block; autoencoder frozen like the viewers; same tuning budget.
+
+**Risks:** one more arm to tune; skip heavy methods (bisimulation) and start with a plain autoencoder.
+
+**Check question:** why must G7's summary be the same size as the belief block?
+**Reference answer:** otherwise a difference could come from the number of inputs, not from what they contain.
+
+---
+
+#### 147.6 N6. Timed block as a parameterized action
+
+**Roadmap check:** Section 76 used a fixed 60 s block and deferred letting the agent choose the duration. New: the formal name and a staged plan.
+
+**Problem in plain words.** One fixed block length fits nothing well. A persistent Mirai infection may outlast 60 s, so the block expires and the device reinfects; a false alarm keeps an innocent device dark for a full minute. Parking enforcement has a ticket, a wheel clamp and a tow truck for the same reason.
+
+**Idea.** The action becomes a pair: which rung and for how long. Palmer et al. give exactly this kind of example for a parameterized-action MDP: a timed firewall rule with a start and end time.
+- **Stage 1 (simple):** three discrete durations, block-15 s, block-60 s, block-300 s. The ladder grows from 4 to 6 actions.
+- **Stage 2 (extension):** a continuous duration using parameterized-action methods (verify which libraries support them).
+
+**Real-time example.**
+
+| Situation | Sensible choice |
+|---|---|
+| Camera flood, belief DDoS 0.6, K medium | block-15 s, then look again |
+| Mirai confirmed, K low, spread to a neighbor | block-300 s |
+| Recon-like contact, belief weak | no block; rate-limit |
+
+**Watch-out:** a blocked device sends no traffic, so the viewers get no evidence and the belief fades toward "I don't know" (Section 76). Longer blocks mean longer blindness, so the first windows after the block ends act as a probe.
+
+**Test:** fixed 60 s vs three durations. Metrics: seconds of legitimate traffic lost, number of reinfections after a block expires, number of re-escalations, time to contain. Mask long blocks unless the belief is high.
+
+**Check question:** why does a longer block make the belief blind for longer?
+**Reference answer:** the blocked device produces no traffic, so the viewers have nothing to judge, and the carried belief fades toward Omega.
+
+---
+
+#### 147.7 N7. Device selection as action decomposition
+
+**Roadmap check:** this is the open decision from Section 76 ("which device an action applies to"). New: the branching-head option and a test between options.
+
+**Problem in plain words.** A firefighter who decides "spray water" still has to choose which room. The agent decides "rate-limit" but must also choose which of 8 devices. Section 76 listed two options and left the choice open.
+
+**Options.**
+
+| Option | How it works | For | Against |
+|---|---|---|---|
+| (i) Rule | the agent picks the rung; a fixed rule picks the most abnormal device | simple, easy to explain | the most abnormal device is not always the infected one |
+| (ii) Branching head | one output picks the rung, another picks the device slot; empty slots masked; a fixed maximum number of devices N_max | the agent can learn which device matters | harder to train; N_max caps home size |
+
+Palmer et al. note that splitting an action into parts (MultiDiscrete) keeps the number of outputs growing linearly, but invalid combinations get sampled, which masks fix. Branching networks (BDQ) had not been tested on cyber tasks. For scale: CAGE 2 flattens its actions to 145 (rung x host style).
+
+**Real-time example.** The camera and the plug both look odd. Rule (i) picks the camera (highest residual). The real infection is on the plug, which is quietly contacting new neighbors; option (ii) may have learned that new-neighbor contacts matter more than raw volume.
+
+**Why N_max must be fixed:** federated averaging (Paper 2) averages weights layer by layer, so the output layer must be the same size in every home.
+
+**Test:** (i) vs (ii) at N_max 8 and 16. Metrics: how often the right device is chosen, false isolations of innocent devices, time to contain. For DQN arms, option (ii) needs a branching Q-network (custom code, verify library support); for PPO, a multi-part action space with masks (verify MaskablePPO support).
+
+**Check question:** why must N_max be the same in every home for Paper 2?
+**Reference answer:** federated averaging needs identical weight shapes; a different number of device outputs changes the output layer size.
+
+---
+
+#### 147.8 N8. Curriculum as a training lever
+
+**Roadmap check:** mostly new (curriculum appeared only as a mitigation inside Idea F).
+
+**Problem in plain words.** If training starts with realistic data (attacks are rare, many are stealthy), the agent mostly sees normal traffic, learns "always wait" and almost never discovers that acting pays off. In Paper 3, several agents learning at once keep changing each other's world, which makes training unstable. Driving schools start in an empty parking lot, then quiet streets, then the highway.
+
+**Evidence from the surveys.** For CAGE 3, one approach first paired a single learning agent with competent rule-based agents and gradually increased the share of learning agents. Another study found curricula over how exploitable vulnerabilities are and how complex the topology is helpful for robust defence agents.
+
+**Idea (suggestion).**
+- **Paper 1:** stage 1 loud attacks, frequent (an attack in half the episodes); stage 2 mixed families; stage 3 stealthy and slow attacks at a realistic frequency.
+- **Paper 3:** start with rule-based segment agents plus one learning agent, then swap learners in one by one.
+
+**Real-time example.** Without a curriculum, after 1 million steps the policy may be wait 0.95 everywhere. With one, it learns early that rate-limiting a flood pays, then refines when to hold back.
+
+**Keep two things separate:** the curriculum is training order; E0 to E5 (Section 130) is evaluation. Held-out families never enter the curriculum.
+
+**Test:** with vs without curriculum, same total training steps. Metrics: steps to reach a target return, final return, held-out performance, false isolations.
+
+**Risks:** stage lengths are new knobs; staying too long on loud attacks can bias the policy.
+
+**Check question:** why must the last stage use a realistic attack frequency?
+**Reference answer:** a policy trained where half the episodes contain attacks becomes trigger-happy in a world where attacks are rare, which raises false isolations.
+
+---
+
+#### 147.9 N9. Deception rung (decoy)
+
+**Roadmap check:** new. Low priority.
+
+**Problem in plain words.** Every rung on the ladder builds a wall. Deception gathers information instead. A shop places a fake safe with a tracker inside; anyone who opens it reveals themselves.
+
+**Evidence from the surveys.** Vyas et al. find deception rarely handled and list both robust deception and realistic deception among their challenges. CAGE 2's defender can create decoy services, and a CyberBattleSim extension with honeypots and decoys found the attacker's progress depended on how many decoys there were and where.
+
+**Idea.** A rung "deploy decoy": a fake device or service (for example a fake telnet service on a spare address). No legitimate device has a reason to contact it, so any contact is near-certain evidence of scanning and becomes a strong viewer signal.
+
+**Real-time example.** A Mirai-like scanner tries telnet logins across the home. The decoy at a spare address receives a login attempt; the belief jumps to Mirai, and the agent isolates the source with very low false-alarm risk.
+
+**Problems:**
+- the simulator needs a model of how often attackers touch decoys, which is an assumption (simulator-trust risk);
+- CICIoT2023 contains no decoys;
+- decoys must look real or attackers avoid them (Vyas's realism challenge).
+
+**Link:** the probe action (candidate 4) and the decoy are both information-gathering actions; treat them together if either is built.
+
+**Test:** with vs without the decoy action on scanning-type families, plus a sensitivity sweep over the assumed contact probability.
+
+**Check question:** why is a contact with a decoy strong evidence?
+**Reference answer:** no legitimate device should contact it, so the chance of a benign contact is close to zero and false alarms are rare.
+
+---
+
+#### 147.10 N10. Defender stealth (threat-model note)
+
+**Roadmap check:** new. Not a contribution; it completes the threat model.
+
+**Problem in plain words.** A night guard who switches on every light reveals that he is awake and where he is. AICA lists stealthy agents as a prerequisite: the defender should minimize the chance an adversary detects or observes it. Probes and visible responses can tell the attacker it has been noticed, and the attacker may then slow down, mimic, move to another device or leave.
+
+**Idea.** Add to the threat model: the attacker can notice some defender actions. Give each action a tip-off chance and let the attacker react in the N2 search.
+
+| Action | How visible to the attacker (suggestion) |
+|---|---|
+| wait | invisible |
+| rate-limit | subtle: connections slow down |
+| probe | depends on the probe type |
+| block, isolate | obvious: the connection drops |
+
+**Real-time example.** The agent rate-limits the camera at step 3. The attacker notices its throughput fall and moves to the smart plug at step 4. A defender that only watched the camera has lost the trail.
+
+**Test:** in the N2 search, add a knob "attacker reacts to defender actions" and compare defender arms.
+
+**Check question:** which ladder action is most visible to an attacker?
+**Reference answer:** block or isolate, because the connection drops; rate-limiting is subtler.
+
+---
+
+#### 147.11 Decisions and open items
+1. Decide whether N2 is merged into Idea F as its evaluation half (suggested) or kept separate.
+2. Add threat-model scenario S4 (black-box adaptive attacker) and the N10 tip-off note to Update 17's threat model.
+3. Decide which items go into Paper 1, conference papers 1 and 2, or extensions.
+4. Run the database sweep for N1 and N2 before any novelty claim.
+5. Build the N3 table and have the supervisor check the scoring.
+6. Close the Section 76 decisions using N6 and N7.
+7. Carry forward all earlier open items, including Sections 145 and 146.
