@@ -8175,3 +8175,101 @@ Evaluation ladder for Paper 1 (suggestion): (1) leave-one-family-out in CICIoT20
 7. Verify PPO defaults against the Stable-Baselines3 docs (epochs in particular).
 8. Resolve the carried-over questions: meaning of "possibility belief" (possibility theory or probability), the PPO and DDQN by (no belief, real belief, perfect perception) table, and candidates 4 and 6 (probe, human verification, quarantine VLAN) in depth.
 9. Carry forward all earlier open items.
+
+
+---
+
+## UPDATE — 1 December 2026, Part 2 (new section only; everything above is unchanged)
+
+### 149. MBRL comparison design: defense quality, data, compute and complexity costs
+
+**Status:** structure only (no coding in this chat). Extends Section 49 (experiment E2: RL vs MBRL). Items marked (suggestion) are mine, not decisions. Items marked (verify) are from memory and not checked against sources. Arm letters A to E follow Section 49; this clashes with other arm names (A1 to A4, D1 to D3, H1 to H3, N1 to N3), so an arm registry is still needed.
+
+#### A. Why compare on more than accuracy (user idea)
+MBRL may win on some axes and lose on others. A fair claim about "MBRL vs model-free" must report defense quality together with the costs: data, compute, complexity and hardware. A result that is better but ten times more expensive is not automatically better.
+
+#### B. The key split: training cost vs deployment cost
+- **World model in training only** (Dyna-style; MBPO and Dreamer are in this family, verify): the world model invents practice episodes during training. The deployed policy is the same size as a model-free policy, so the hub cost at deployment is about the same. MBRL's extra cost is paid in training.
+- **World model at decision time** (planning before each action, e.g. MPC as in PETS, or tree search as in MuZero, verify): the agent asks the world model "what happens if I block now?" before every action, so the hub pays the cost at every step.
+- Picture: a pilot trained in a flight simulator does not carry the simulator in the cockpit (training only). A chess player who calculates moves ahead carries the "simulator" in their head on every move (decision time).
+- Suggestion: main MBRL arm = world model in training only. Optional arm = decision-time planning, because it is the one that could break the hub's compute budget.
+
+#### C. How the user's terms map to metrics
+| User's term | Read as |
+|---|---|
+| accuracy, strength of model | defense quality |
+| complexity cost | engineering effort plus tuning effort |
+| performance cost, computational power | runtime and hardware cost (training and deployment) |
+If "performance cost" means how much the defense hurts normal traffic, that is the false-isolation rate (defense quality row).
+
+#### D. Metric groups
+| Group | Question | Metrics |
+|---|---|---|
+| Defense quality (in Section 49) | Does it defend well? | return, time to contain, false isolation, missed attacks, held-out novelty AUROC, per-class accuracy, calibration |
+| Data cost (new) | How much real experience does it need? | real steps to reach a target return; area under the learning curve; real windows needed to train the world model; score at a small fixed data budget (a new home) |
+| Training compute (new) | What does training cost? | CPU/GPU hours including world-model training; peak memory; total gradient updates |
+| Deployment compute (new) | Can the hub run it? | time per decision on a Pi-class device (average and worst 1%); RAM; model size in bytes; energy per decision |
+| Engineering complexity (new) | How hard to build and maintain? | number of trained networks; number of settings to tune; number of pipeline parts |
+| Tuning cost (new) | How fragile is it? | tuning budget needed for a good result; spread of results across settings; share of seeds that fail |
+| World-model quality (new, MBRL only) | Is the imagination any good? | one-step prediction error; error after k imagined steps (errors pile up); whether worse world models give worse policies |
+| Robustness (partly in Section 49) | Does it survive change? | held-out family the world model never saw; steps to recover after traffic drift (environment E3); score with a deliberately degraded world model |
+| Safety while learning (new) | How much harm during training? | harmful actions taken during real interaction (e.g. false isolations while learning) |
+| Communication (new, Paper 2 link) | What does federation cost later? | bytes per federated round if the world model is shared too |
+
+Safety-while-learning source: "Ask the Expert" (arXiv 2610.09337, SNIPPET, 1 December update section E) says early RL exploration can degrade service for normal users. Fewer real steps is therefore also a safety argument for MBRL, not only an efficiency one.
+
+#### E. Arms (suggestion)
+| Arm | What it is |
+|---|---|
+| A | model-free PPO on window features |
+| B | recurrent PPO (GRU or LSTM inside the policy, no explicit belief) |
+| C | model-free PPO plus the separately trained GRU residual as an input (no imagined practice) |
+| MB-T | MBRL, world model in training only (this is Section 49's arm D) |
+| MB-P (optional) | MBRL, world model also used for planning at decision time |
+| E | DQN baseline |
+
+- Each arm is run with and without the DS belief as input, so belief and MBRL effects can be separated.
+- Arm C stays the key ablation: if C matches MB-T, the gain came from the GRU signal, not from imagined practice.
+- MBRL knobs to sweep: imagined episode length k (short is safer, because world-model errors pile up) and the imagined-to-real ratio. Grid-edge check on both.
+
+#### F. Fairness: match two budgets
+- **Same real steps:** every arm gets the same number of real environment steps. If MBRL helps, it should show here.
+- **Same compute:** every arm gets the same total compute (model-free then gets more steps). This tests whether MBRL's gain is just extra computation.
+- Report both, in both data regimes from Section 49: unlimited simulator, and limited real data.
+- Same environment, reward, ladder, masks, tuning budget and seed protocol for every arm; 20 seeds where cheap; 95% intervals; report failed runs (SoK rules, 1 December update).
+
+#### G. Presenting results
+- Do not merge everything into one score; the weights would be arbitrary. If a single score is needed, sweep the weights and show how the ranking changes.
+- Main figures: quality on one axis, cost on the other (one plot per cost type). An arm is worth keeping only if no other arm is both better and cheaper.
+
+#### H. Pass rule template (fill the numbers before running)
+MBRL "pays" if:
+1. it reaches the target return with at most X% of the best model-free arm's real steps;
+2. its total compute is at most Y times higher;
+3. its hub time per decision stays within the latency budget (Z ms, set from the latency test);
+4. its held-out results are no worse than the best model-free arm (within a stated margin).
+If C matches MB-T: report that the gain is the GRU signal. If A or B match everything: MBRL becomes a documented negative result.
+
+#### I. Hypotheses (not results)
+1. In the cheap simulator, MBRL loses on compute and ties on quality.
+2. MBRL may win in the limited-data regime and on safety while learning.
+3. Deployment cost is about equal unless the world model is used at decision time.
+4. MB-P is too slow for the hub at useful planning depths.
+
+#### J. Cautions (from earlier sections)
+1. The world model cannot learn true action effects from CICIoT2023 (passive recording, Section 97); it learns back the hand-written assumptions, so its quality on actions is capped by them.
+2. Imagined practice contains no real 0-day; zero-day results must come from real held-out families.
+3. Keep the viewer GRU and the world-model GRU separate (the world model must see the action and attack traffic).
+4. If the MMPP is both viewer and generator, imagined traffic always looks natural to it; use separate fits.
+5. PPO must regenerate imagined data as the policy changes; DQN can add imagined cards to its replay memory (27 November section G, verify).
+
+#### K. Open items
+1. Fix the numbers X, Y, Z and the held-out margin before any MBRL run (part of the one-page spec).
+2. Decide whether MB-P is in Paper 1 or left as an extension.
+3. Measure time per decision and energy on a Pi-class device.
+4. Decide whether the world model is also federated in Paper 2 (doubles the bytes per round).
+5. Study MBRL mechanics step by step (Dyna, imagined rollouts, compounding error); verify the family names above (Dyna, MBPO, Dreamer, PETS, MuZero) before citing.
+6. Build the arm registry to end the naming clashes.
+7. Carry forward all earlier open items.
+
+   
