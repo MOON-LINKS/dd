@@ -7957,3 +7957,221 @@ Palmer et al. note that splitting an action into parts (MultiDiscrete) keeps the
 5. Build the N3 table and have the supervisor check the scoring.
 6. Close the Section 76 decisions using N6 and N7.
 7. Carry forward all earlier open items, including Sections 145 and 146.
+
+
+---
+
+## UPDATE — 1 December 2026 (new section only; everything above is unchanged)
+
+### [number to assign] Field map of autonomous cyber defence, the pitfalls SoK, and evaluation-design decisions
+
+**Status:** structure and basis only (no coding in this chat). Verification levels used below:
+- **READ-FULL**: full text read in this chat (the SoK on pitfalls).
+- **SNIPPET**: search snippet or abstract only.
+- **USER NOTES**: taken from reading notes the user pasted; I did not read those papers.
+- **MEMORY**: general knowledge, not checked.
+Items marked (suggestion) are my proposals, not decisions. Dates and numbering may need adjusting to the user's md.
+
+#### A. Working rules and decisions recorded
+1. Coding and simulations happen elsewhere; this chat builds structure, basis and contributions. The md is written only when the user asks or when the context is about to run out.
+2. Study order chosen: the pitfalls SoK and experiment design first (they protect the Paper 1 claims), then world models and MBRL, then federated learning (Paper 2), then MARL/CTDE (Paper 3).
+3. Cross-dataset tests stay inside the same pipeline for Paper 1; cross-protocol testing belongs to Paper 3 (user decision, section K).
+4. Open weakness recorded: whether the PPO policy saw the held-out family during practice (section K).
+
+#### B. Where the roadmap stands
+| Piece | Status |
+|---|---|
+| RAIDEN (baseline) | done |
+| Belief algorithms (Bayesian, DS, SL, EDL, fuzzy) | studied |
+| PPO and DQN/DDQN | studied |
+| 6G side study | done (motivation paragraph plus portability note) |
+| Field map of autonomous cyber defence (ACD) | overview done (section C) |
+| Pitfalls SoK | read in full (section H) |
+| Experiment design | plan set, not yet done (section M) |
+| World models and MBRL | roles and limits only |
+| Federated learning (Paper 2) | not studied |
+| MARL/CTDE (Paper 3) | not studied |
+| Session 1 decisions (episode end, U response, baselines, one-page design), novelty database sweep | postponed |
+
+Suggested order (suggestion): experiment design plus the SoK, then world models, then federated learning, then MARL. Reasons: Paper 2 federates the Paper 1 agent, so Paper 1's claims must be solid first; Candidate 1 needs both MBRL and federation, so MBRL comes first; federated learning has many moving parts (FedAvg, FedProx, non-IID splits, communication cost, Flower) and deserves a fresh start. Federated session outline (8 steps): why federate and what it costs; FedAvg; non-IID kinds; FedProx; federating an RL agent; measuring stabilization time and communication bytes; privacy; link to Paper 2 and the FRL-IPS benchmark.
+
+#### C. Field map: autonomous cyber defence (SNIPPET-level search; verify before citing)
+**What the field is:** ACD means AI agents that detect and respond to attacks without a human in the loop; the usual tool is reinforcement learning. Our corner: IoT, belief-driven, explicit unknown-attack state, graded response.
+
+**Maturity:** a CSET (Georgetown) report found that no autonomous cyber defense system has been deployed operationally and that it is a long-term ambition. It lists requirements for such systems: adaptability, auditability, directability (humans can redirect or stop it) and observability. Useful checklist for the proposal.
+
+| Area | What it is | Sources found | Link to us |
+|---|---|---|---|
+| Surveys and problem definition | what was tried, what is unsolved | Palmer et al., DRL for Autonomous Cyber Defence: A Survey (arXiv 2310.07745, 89 pp); Vyas et al., Automated Cyber Defence: A Review (arXiv 2303.04926); a 2025 ACM Computing Surveys paper by Vyas, Mavroudis and Burnap ("Towards the deployment of realistic autonomous cyber network defence: A systematic review", cited in the SoK; probably the published version of the review, verify) | read once for gaps and standard wording |
+| Training gyms | simulators for defenders | CybORG and the CAGE challenges (CAGE 4 is multi-agent with partial observability); Cyberwheel (Oak Ridge, configurable network, attacker, observation, action and reward settings) | company-network shaped; no IoT gym found (an inference from the gap survey, not a proven absence) |
+| Multi-agent defense | several defenders cooperating | Landolt et al., MARL in Cybersecurity (arXiv 2505.19837): intruder detection and lateral-movement containment | Paper 3 |
+| Method pitfalls | how RL-for-security gets evaluated badly | SoK, arXiv 2602.08690 | experiment design (section H) |
+| LLM-based agents | language models as defenders or helpers | section E | an approach we must position against |
+
+Also seen in the search and not used: a 2026 systematic review of RL for decision support in defense and security (Annals of Operations Research, DOI 10.1007/s10479-026-07205-x).
+
+#### D. The five areas in plain words (reading order: pitfalls, surveys, LLM agents, then gyms and multi-agent when needed)
+1. **Surveys:** big maps written by others; take their gap lists and the standard vocabulary.
+2. **Gyms:** practice worlds where a defender trains against a simulated attacker; most published results come from them; they are enterprise-shaped.
+3. **Multi-agent defense:** one agent per part of the network, coordinating. Warning from our own pilot: if everything sits in one box, a combined agent can do the same job.
+4. **Method pitfalls:** how studies fool themselves (like testing on the exact questions you studied). Likely the checklist a committee uses.
+5. **LLM agents:** language models as defenders, teachers or training helpers.
+
+#### E. LLM agents in ACD (SNIPPET-level)
+- Stated limits of RL defenders: limited explainability, limited transferability to other attackers or networks, and costly, sample-inefficient training (Castro et al., "Large Language Models are Autonomous Cyber Defenders", arXiv 2505.04843, IEEE CAI 2025 workshop; they integrate LLMs into CybORG CAGE 4 and test mixed LLM and RL teams).
+- Distilling an LLM into a lightweight RL agent reports beating an RL baseline (arXiv 2607.28826).
+- "Ask the Expert" (arXiv 2610.09337): an LLM used only during training to shape rewards, then discarded, so deployment stays fast and autonomous. It also notes that unfettered RL can cause significant service degradation for normal users during early exploration.
+- Hierarchical planner-executor designs, including hierarchical PPO, and comparisons of RL+RL, LLM+RL and LLM+LLM (arXiv 2610.00590).
+- **Why not an LLM agent? (hypothesis, my reasoning, not sourced):** LLMs are slow and costly to run on a small IoT hub and harder to test and certify, whereas our belief gives measurable numbers (U, Omega, K). A training-time-only LLM helper could complement our design rather than compete.
+
+**Algorithm families to know (MEMORY, not searched; verify):** world-model agents (learn a model and practice in imagination; the "MB" in MBRL); safe or constrained RL (hard limits on harmful actions; matches the false-block cost); offline RL (learn from logged data); distributional and uncertainty-aware RL (relates to Omega and K).
+
+**Where the field's open problems meet our work:**
+| Problem the field reports | Our piece |
+|---|---|
+| limited transferability | evidential belief, trust per viewer, held-out tests |
+| explainability | belief readouts (U, Omega, K) as reasons for an action |
+| training cost and harmful early exploration | simulator practice, world model, masks, graded ladder |
+| partial observability | the POMDP belief |
+| enterprise-only environments | IoT focus |
+
+#### F. What is a gym
+A practice world for an AI agent: a program that shows the agent a situation, accepts an action, reacts, and returns a score and the next situation. In cyber defence the "airport" is a simulated network and the "storm" a simulated attacker (CybORG, CAGE, Cyberwheel). Two meanings of the word: a gym in general, and Gym/Gymnasium, a Python library that standardizes the interface (reset and step); our environment should follow that interface so Stable-Baselines3 can train on it. Our own simulation is a small gym; the published ones are company-network shaped. The question to ask of any gym: how realistic is the practice world (sim-to-real gap)?
+
+#### G. Reading notes on the two surveys (USER NOTES; I did not read these papers)
+Notes covered Palmer et al. (BAE Systems AI Labs, arXiv 2310.07745 v3, 27 Sep 2024, 89 pp) and Vyas et al. (Cardiff, arXiv 2303.04926 v1, 8 Mar 2023, 32 pp). Neither runs experiments.
+
+**What matters for us:**
+| Finding in the notes | Use |
+|---|---|
+| Training and testing in the same simulator, or scoring against fixed scripted attackers, gives weak evidence (Palmer on CAGE; Vyas notes most work validates where it trained) | backs held-out families, real data, adaptive attackers (Idea F) |
+| Sim-to-real is unsolved; most work is simulation only | label results as simulation |
+| Explainability mostly missing (Vyas requirement A.2.4) | belief readouts as reasons for actions |
+| Palmer open question Q5: when and how should an agent involve a human operator without overloading them | close to the human-verification and VIP-alarm idea; recognized as open, and a neighbor to cite |
+| Action masking and action elimination are scaling tools | matches our masks |
+| Hierarchical PPO won CAGE 1 and 2 (per Vyas), but Palmer calls wins against fixed attackers weak evidence | context only, not an argument for PPO |
+| On NASim, PPO generalized slightly better than DQN when trained small and tested larger (attacker side only) | thin lead for a hypothesis; check the original before citing |
+| Wolpertinger and CRLA beat DQN/DDQN only as attackers | do not cite as defender evidence |
+
+**Other items in the notes:** Palmer's three lenses (huge state spaces, combinatorial action spaces, adversarial learning); six gyms scored (CybORG, NASim, CyberBattleSim, FARLAND, YAWNING TITAN, PrimAITE); eight research questions (Q1 to Q8); an "idealised ACD-DRL agent". Vyas's requirements framework (agent A.x, gym G.x) and ten challenges. Palmer's exploitability metric assumes zero-sum; our setting is not, so do not borrow it without that caveat. Terminology clash: "ACD" means Automated (Vyas) versus Autonomous (Palmer); define our meaning at first use. The notes also contain a list of typos and cross-reference errors in both papers; it is **unverified and not used here**. Both surveys are dated (2023, 2024); check newer work before calling something a gap. Suggested problem statement (from the notes, our angle added): ACD agents must act in partially observable, non-stationary, general-sum games with combinatorial action spaces against adaptive attackers, are trained in low-fidelity gyms and judged against fixed scripted opponents, and no accepted measure of robustness exists; our angle is novelty (unknown attacks), identity uncertainty and graded response at IoT level.
+
+#### H. The pitfalls SoK (READ-FULL)
+McFadden, Foley, Bates, Tsingenopoulos, Vyas, Mavroudis, Hicks, Pierazzi, "SoK: The Pitfalls of Deep Reinforcement Learning for Cybersecurity" (arXiv 2602.08690 v1, 2026; venue not verified). Reviews 66 papers (2018 to 2025), names 11 pitfalls in four stages; average 5.8 pitfalls per paper, every paper at least two. Two reviewers, agreement 81.5%, Cohen's kappa 0.712. Corpus excludes MARL and non-deep RL; only 7 of the 66 papers are autonomous cyber defense; all demonstrations are in MiniCAGE, malware generation and web security (none IoT). "Affected" below = fully plus partly present (my sum of the paper's counts).
+
+| Stage | Pitfall | Plain meaning | Affected (of 66) | Paper's recommendation (condensed) |
+|---|---|---|---|---|
+| Modeling | M-MS unclear MDP specification | state, action, transitions or reward not defined | 4 none + 35 partial | define all four, with rationale and assumptions; share code |
+| Modeling | M-MC modeling correctness | task is not truly sequential, or reward can be gamed | 17 + 6 | independent samples should use contextual bandits; make actions influence next states; use a POMDP if state is incomplete |
+| Modeling | M-PO partial observability ignored | agent treated as seeing everything | 20 + 20 | formulate a POMDP; use frame stacking, recurrent policies, HMMs or model-based methods |
+| Training | T-HR hyperparameters not reported | settings missing | 21 + 24 | report algorithm settings, architecture, optimizer, training procedure |
+| Training | T-VA no variance analysis | one run reported | 44 | at least 5 runs, 20 or 50 for stronger claims; report 95% CI, IQR, CVaR |
+| Training | T-PC convergence not shown | training stopped without evidence it settled | 28 + 19 | show reward curves that stabilize, with variance |
+| Evaluation | E-AM RL not justified | no proof RL beats simpler methods | 8 + 21 | justify theoretically and, when possible, empirically with baselines |
+| Evaluation | E-GA gain attribution | gains come from the setup, not the learned policy | 15 + 18 | random-action baseline; equal information and capabilities across approaches |
+| Evaluation | E-EC too-simple environment | contrived training and testing world | 12 + 15 | most realistic feasible environment; benchmarks when real data is infeasible |
+| Deployment | D-UA unrealistic assumptions | needs things unavailable live (perfect state knowledge, live labels, unlimited queries) | 10 + 9 | constrain observations, budgets and compute; ablations under noise; state deployment requirements |
+| Deployment | D-NS non-stationarity ignored | attacker and network are fixed in training | 23 + 13 (about 55%) | randomization, mixed or adaptive attackers, curriculum, adversarial training, transfer tests on unseen strategies |
+
+**The paper's own demonstrations:**
+- Gain attribution (malware generation): a random-action policy already scored strongly, so the action design gave much of the result; full observability did not guarantee better learning.
+- Hyperparameters, variance, convergence (MiniCAGE, PPO, 20 runs, 2.5M steps): changing only learning rate, discount or clip range gave drastically different results; two settings were still improving at the end; a single run at an upper confidence bound misrepresented the mean.
+- Modeling (Link XSS): merging distinct features into one state hid information; separating them raised vulnerabilities found from 75.2% to 85.3% (20 runs).
+- Environment complexity (SQIRL): vulnerabilities found fell from 88.5% (unsanitized) to 41.1% (sanitized) for the agent trained on the combined set.
+- Non-stationarity (MiniCAGE): a defender trained against one attacker degraded sharply against another (-19.0 against its own attacker versus -104.1 against the other); training on a mixture of attackers did better in cross-evaluation. Changing the attacker/defender action order cut the score from -17.2 to -72.7 for one trained order.
+
+**Notes and corrections from this reading:**
+1. Seeds: the SoK minimum is 5 runs, with 20 or 50 for stronger claims. Our earlier rule of "at least 10" is above the minimum but below the stronger suggestion; aim for 20 where cheap.
+2. The PPO settings in its MiniCAGE table: learning rate 3e-4, gamma 0.99, clip 0.2, epochs 6, batch 64, n_steps 2048, lambda 0.95, entropy 0, value coefficient 0.5. Earlier in this md we quoted 10 epochs as a typical start; check the Stable-Baselines3 docs.
+3. Further reading items cited by the SoK: Mavroudis et al., "Guidelines for applying RL and MARL in cybersecurity applications" (arXiv 2503.04262); Bates, Hicks, Mavroudis, "Beyond Rewards in Reinforcement Learning for Cyber Defence" (2026); Arp et al., "Dos and Don'ts of Machine Learning in Computer Security" (10 pitfalls in supervised learning; the SoK's closest predecessor).
+4. The SoK's definition of the partial-observability fix (belief states, recurrent policies, model-based methods) supports our G1 to G5 comparison.
+
+#### I. Self-audit of the current simulation against the SoK (what to check; I have not seen the code)
+| Pitfall | Risk for our work | What to do |
+|---|---|---|
+| Wrong modeling | highest: if the simulation replays dataset rows, actions do not change later traffic, so the task is close to a contextual bandit | make actions change future traffic (environment level E1), or call it a bandit and add bandit baselines |
+| Unclear spec | the postponed Session 1 decisions (episode end, response to U, reward weights, action effects) are this pitfall | write the one-page MDP spec before the next runs |
+| Variance | a result such as DDQN 0.23 vs PPO 0.12 means little without seeds and intervals | 20 seeds if cheap; CI, IQR, CVaR |
+| Gain attribution | part of the score may come from the action set or setup | random-action baseline in every table; equal information per arm (G5 control) |
+| RL not justified | a reviewer will ask why not a simple rule | keep the threshold baseline on U, Omega, K |
+| Convergence | unknown | show training curves that flatten, per arm |
+| Simple environment | our simulator is simple | say so; validate on held-out real data |
+| Non-stationarity | a fixed attacker falls in the trap | mixed and held-out attackers (E3) |
+| Unrealistic assumptions | rewards use true attack labels that exist only in simulation | state training-only labels and deployment needs (hub compute, no live labels) |
+| Partial observability | a strength: belief and G1 to G5 address it | keep the comparison |
+
+#### J. Blind test, real time and deployable (clarification)
+Using only deployable inputs at test time and the true labels only to score is a **blind test**: correct and necessary, but not the same as **real time**.
+| Term | Meaning |
+|---|---|
+| blind test | the model never sees labels at test time; labels only grade it |
+| real time | data arrives as a stream, the model uses only the past and answers within a time limit |
+| deployable | every input and every computation step would exist in the real system |
+
+| Use of labels | Fine? |
+|---|---|
+| scoring the result afterwards | fine |
+| in the training reward inside the simulator | fine (training is offline) |
+| inside the model's decision at test time | not fine: that is the oracle (a ceiling, not a result) |
+| live adaptation (e.g. re-setting viewer trust every 100 steps by accuracy) | problem: no live labels in a real home, or they arrive late; test a label-free alternative too (the SoK flags live ground truth as an unrealistic assumption) |
+
+**Deployability checklist (suggestion):** (1) the model sees only features the hub would really have (no true state, label or future window); (2) windows processed in time order, past data only; (3) scalers, percentiles and thresholds fitted on training data only; (4) viewers trained without the held-out families and test windows; (5) policy frozen at test time, no reward or label used while acting; (6) inference fits hub-class hardware and the time budget; (7) labels enter only in final scoring. If all seven hold, write "blind, causal evaluation on deployable inputs"; do not say "real time" without measuring latency or running a streaming test.
+
+#### K. Held-out attack families, the open PPO question, and cross-dataset design (user decisions and open question)
+**Design:** leave-one-family-out rotation on CICIoT2023 (every category takes a turn as the unknown), plus a harsher train-on-one, test-on-another matrix (e.g. 7 x 7 for the 7 categories). The shuffle concerns roles (which family is hidden), not shuffling rows. It adds trust because one lucky choice of hidden attack cannot fool us.
+
+**Where the claim "works on all, so works on a new pattern" overreaches:**
+1. It shows generalization across families inside this dataset, not across any new attack (attack-class shift versus true zero-day); hence temporal and cross-dataset tests too.
+2. CICIoT2023 comes from one lab and setup; the model may separate families by capture artifacts instead of attack behavior.
+3. Close families flatter the result: hold out whole categories, and report performance against how similar the hidden family is to the training ones.
+4. An average hides failures: report each rotation, the worst case, and false-alarm rate at a fixed detection rate; write a pass rule beforehand (e.g. novelty AUROC above X in at least 6 of 7 rotations).
+5. Seeds and intervals still apply per rotation.
+
+**Leakage checks:** viewers trained without the hidden family (the normality viewer sees only normal traffic, so it is safe by design); the simulator that trains PPO must also exclude the hidden family; thresholds, trust values and percentiles fitted on known families only (use a separate tuning family if needed); watch time order and overlapping windows across the split.
+
+**Open question (weakness to resolve), added by the user:** which attack families can the PPO policy see during practice?
+| Case | What PPO practiced on | What may be claimed |
+|---|---|---|
+| A | the hidden family appears in PPO's practice episodes | only that the viewers and belief generalize; the policy has seen the attack |
+| B | PPO practices only on families the viewers know | claim holds, but U never fires in practice, so the policy never learns the unknown response |
+| C | nested: viewers on set A, PPO on A plus B (B hidden from the viewers), final test on C (hidden from all) | cleanest design (suggestion, untested) |
+| D | PPO practices against synthetic unknown attacks (perturbed MMPP parameters, self-play), labeled as simulation | possible improvement |
+Current status: not confirmed (no code in this chat); room to improve: move to C or D. Committee wording: "Whether the policy was exposed to the held-out family during practice is [to confirm]; if so the result shows generalization of the viewers and belief, not of the policy."
+
+**Cross-dataset design (user decision):** keep cross-dataset tests inside the same pipeline (same access technology, feature extractor and window definition). Cross-protocol testing (Wi-Fi/IoT to Zigbee/Z-Wave, or to 5G) belongs to Paper 3, where per-protocol feature extractors exist. Reason: it separates "new attack" from "new protocol", so a drop can be attributed. The earlier "train on Wi-Fi/IoT, test on 5G-NIDD" idea is a portability note, not a zero-day test (5G-NIDD covers mainly floods and scans).
+Evaluation ladder for Paper 1 (suggestion): (1) leave-one-family-out in CICIoT2023 (main); (2) temporal split; (3) same-pipeline cross-dataset (candidates: IoT-23, Edge-IIoTset, N-BaIoT, ToN_IoT, CIC IoT-DIAD 2024; availability and labels not verified; prefer re-extracting features from raw pcaps with the same extractor, since CICIoT2023 provides pcaps, otherwise build a shared feature list); (4) optional portability note, separated from the zero-day claim.
+
+#### L. Corrections to earlier statements in this chat
+| # | Earlier statement | Correction |
+|---|---|---|
+| 1 | "at least 10 seeds" as the fair-comparison rule | SoK minimum is 5, with 20 or 50 for stronger claims; aim for 20 where cheap |
+| 2 | PPO "10 epochs" as a typical start | the SoK's MiniCAGE table lists 6; check the SB3 docs |
+| 3 | "Vyas et al. 2023" as a preprint with placeholder venue metadata | the SoK cites a 2025 ACM Computing Surveys paper by Vyas, Mavroudis and Burnap with a different title; probably the published version (verify) |
+| 4 | the "train on Wi-Fi/IoT, test on 5G-NIDD" test as part of the zero-day story | it is a portability note and belongs outside the Paper 1 zero-day claim |
+| 5 | "no IoT gym" | an inference from the gap survey and one search round, not proven |
+| 6 | PPO as the natural choice because hierarchical PPO won CAGE | Palmer calls such wins against fixed attackers weak evidence; do not use as an argument |
+
+#### M. Experiment design: plan and protocol skeleton (not yet studied step by step)
+**8-step plan (suggestion):** (1) what a claim is, and pass/fail rules written before running; (2) why one run proves nothing (seeds, noise, spread); (3) confidence intervals in plain words (bootstrap); (4) fair tuning (equal budget, separate tuning and test seeds, grid-edge check); (5) baselines and the score scale (random, threshold rule, oracle, share of the gap closed); (6) held-out families and leakage; (7) ablations (G1 to G5, D arms, A1 to A4); (8) the report: table template and what to write when a result fails.
+
+**Protocol skeleton from the SoK and this chat (suggestion):**
+1. One-page MDP spec: state, action, transitions, reward, episode end, assumptions.
+2. State whether the environment is closed-loop or a replay (bandit).
+3. Baselines in every table: random action, threshold rule on U/Omega/K, oracle (ceiling only).
+4. Equal information per arm; same environment, reward, masks, tuning budget.
+5. 20 seeds where cheap; 95% CI, IQR, CVaR; report failed runs.
+6. Training curves showing convergence; full hyperparameter table.
+7. Leave-one-family-out rotation with the leakage checks; PPO practice setup stated (case A to D).
+8. Mixed or held-out attackers for non-stationarity; real held-out data for the final claim.
+9. Deployability checklist (section J) and a stated list of deployment requirements.
+10. Pass/fail rules and the planned wording for negative results, written before running.
+
+#### N. Open items
+1. Confirm the PPO practice setup (cases A to D) and whether PPO's simulator excluded the hidden family.
+2. Confirm whether the simulation replays dataset rows or changes traffic after actions; confirm the normalized-return definition and which score belongs to which setup (carried from the 26 Nov section).
+3. Choose the same-pipeline cross-dataset source; decide re-extraction from pcaps versus a shared feature list.
+4. Study experiment design step by step (section M), then world models and MBRL, then federated learning.
+5. Read the SoK's follow-up references (Mavroudis et al. guidelines, Bates et al. "Beyond Rewards") and verify the published version of the Vyas review.
+6. Run the database novelty sweep (still pending since earlier sections); verify the SNIPPET-level sources in section C and E.
+7. Verify PPO defaults against the Stable-Baselines3 docs (epochs in particular).
+8. Resolve the carried-over questions: meaning of "possibility belief" (possibility theory or probability), the PPO and DDQN by (no belief, real belief, perfect perception) table, and candidates 4 and 6 (probe, human verification, quarantine VLAN) in depth.
+9. Carry forward all earlier open items.
