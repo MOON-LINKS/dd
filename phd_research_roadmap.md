@@ -8273,3 +8273,167 @@ If C matches MB-T: report that the gain is the GRU signal. If A or B match every
 7. Carry forward all earlier open items.
 
    
+---
+
+## UPDATE — 1 December 2026, Part 3 (new section only; everything above is unchanged)
+
+### 150. MBRL vs model-free RL: literature, how it was compared, our study design, estimated outcomes, and compute budget
+
+**Status:** about 12 web searches plus a full read of CyberWorld; all other papers at abstract or snippet level; not a database sweep, so "not found" means not found in these searches. Items marked (suggestion) are mine, not decisions. Items marked (verify) were not checked. Outcome numbers in section H are my estimates, not results. Extends Section 49 (experiment E2) and Section 149 (MBRL comparison design).
+
+#### A. Main findings
+1. Model-based (MB) usually needs fewer real interactions, but often costs more compute and sometimes reaches a lower final score.
+2. Many reported MB wins shrink when the model-free baseline gets more gradient updates per sample (replay ratio). Relevant because our first simulation had DDQN ahead of PPO.
+3. Closest cyber-defense paper: CyberWorld (Sept 2026). Huge step saving vs PPO, but vs a model-free baseline with the same inputs its main advantage is stability after learning.
+4. Not found: IoT traffic-level defense with an explicit evidential belief, held-out attack families, compute-matched baselines and hub deployment cost, all together.
+
+#### B. How the general RL literature compared MB and model-free
+| Paper | How they compared | Main finding | Lesson for us |
+|---|---|---|---|
+| Wang et al. 2019, Benchmarking MBRL (arXiv 1907.02057) | 11 MBRL + 4 model-free algorithms, 18 Gym environments, 4 seeds, 200k steps | MBRL plateaued below model-free and below its own score with true dynamics; no consistently best MB algorithm; longer planning horizons often hurt | expect a possible final-score gap; sweep imagination length |
+| Moerland et al., MBRL survey (arXiv 2006.16712) | review | learned-model MBRL: better sample efficiency, worse final performance; some papers plot episodes although MB uses more samples per episode | always plot real steps, not episodes |
+| MBPO, Janner et al. 2019 (arXiv 1906.08253) | short model rollouts branched from real states | a model-free learner with equally high update ratios but no model could not match; 1-step rollouts a strong baseline; 500-step rollouts too inaccurate | short imagination (1 to 5 steps); include the "same updates, no model" control |
+| van Hasselt et al. 2019 (NeurIPS) | replay memory vs learned model | if the model only generates transitions from observed states for an otherwise model-free update, replay agents should match or beat it; confirmed on Atari | DDQN's replay is already a simple model; our MB arm must beat it |
+| Kielak 2020 (arXiv 2003.10181) | Rainbow DQN with more frequent updates vs MB agents | matched or beat MB at a fraction of complexity and compute; the gain came from more updates per sample | add a high-replay DDQN arm |
+| Lambert et al. 2020, objective mismatch (L4DC) | model accuracy vs task score | better one-step prediction does not always mean better control | report world-model error, policy score and their correlation |
+| DrQ-v2, Yarats et al. 2021 (arXiv 2107.09645) | samples and compute | model-free often rivaled Dreamer-v2 on samples; Dreamer used far more computation and was slower in wall-clock | report wall-clock and compute |
+
+#### C. Cyber defense, IoT and network papers
+| Paper | Setting | MB approach | Finding | Gap vs our plan |
+|---|---|---|---|---|
+| CyberWorld, Masukawa et al. (UC Irvine), arXiv 2609.31893, Sept 2026 | enterprise, CyberWheel, 15 to 100 hosts | Dreamer-style world model, policy trained in imagination | beat a rule-based control after 3.6k to 15.8k env steps vs millions for PPO | host-level enterprise; scripted attackers; no held-out families; 3 seeds |
+| ACDZero, Li et al. 2026 (arXiv 2601.02196) | CAGE-4 | tree search over learned graph latent dynamics, distilled into the policy | better reward and robustness than RL baselines; distillation keeps inference fast | decision-time planning without hub cost |
+| Hammar and Stadler (e.g. arXiv 2111.00289) | intrusion prevention | emulation, then model estimation, then simulation where RL learns | model-based in the "fit a simulator from data" sense | same family as our MMPP simulator |
+| Iannucci and Barba 2019 (FAS*W) | intrusion response | MDP planning vs deep Q-learning | planning can be too slow; DQN cut policy computation by orders of magnitude, near-optimal reward | compute argument against classical planning |
+| Dyna-Q IoT malware detection (Xiao et al., via survey arXiv 1801.06275) | IoT offloading | Dyna-Q with imagined experience | wrong early imagined experience hurt; a known-model scheme was 25% more accurate | early world-model errors |
+| Alcaraz et al. 2023, NB-IoT (IEEE Access) | NB-IoT transmission control | sample-efficient MBRL | model-free exploration sharply increases transmission delays | source for "safety while learning" |
+| Li et al. 2020, spectrum access (IEEE IoT-J) | wireless | model-free plus imperfect model | more sample-efficient than model-free and Dyna; much lower compute than Dyna; many models undesirable on power-limited devices | hub compute matters |
+| RADAR (arXiv 2110.09236) | network resource allocation | MBRL | about 590x fewer samples for an 11% optimality gap; no MB advantage with a short learning period | regime matters |
+| FEMRL, Wang et al., IEEE TPDS 2023 (arXiv 2109.05549) | federated edge RL | MBRL + ensemble distillation in federated learning | much higher sample efficiency than model-free federated RL; non-IID data and local steps matter | Paper 2 precedent |
+
+#### D. CyberWorld in detail (full text read)
+- Research questions: sample efficiency vs model-free; which network representation; does it hold as the network grows.
+- Baselines: CyberWheel's own PPO with a much longer budget (up to 3.2M steps); GNN-PPO with the same inputs and encoder under the same budget.
+- Metric: env steps until the trailing-10 return first exceeds a rule-based control; 3 seeds; no accuracy metric.
+- Key nuance: vs GNN-PPO, the clearest world-model advantage was keeping performance after first reaching the control, not reaching it faster.
+- Stated limits: fewer interactions is not less wall-clock time; only one world-model type; scripted attackers in one environment.
+- Hardware: world models on one A100; PPO on CPU with 128 parallel environments; graph variant 43 GB GPU memory at 100 hosts vs 10 GB for the vector one.
+- Its recurrent latent state is presented as a learned approximation of the defender's belief. Ours is explicit (DS with U, Omega, K): a natural opening.
+- Same group, Trident (arXiv 2608.04317): defenders trained only against heuristic attackers have blind spots an adaptive attacker exploits. Supports our held-out and adaptive-attacker tests.
+
+#### E. Lessons for our design
+1. DDQN's replay is already a simple model; the real question is whether a learned world model beats replay with more updates (add E+).
+2. We have two models: the MMPP simulator (fitted from data) and the learned world model. Name both.
+3. Short imagination (1 to 5 steps from real states).
+4. Measure world-model error and policy score separately; report their correlation.
+5. Count samples, compute and hardware type (MB GPU-heavy, PPO CPU-parallel).
+6. Include a model-free baseline with the same inputs.
+7. Add a retention metric: share of episodes above the threshold after first reaching it.
+8. Run the bandit check (contextual bandits suit replay-style, independent-sample problems; arXiv 2601.04842), linked to the open replay-vs-closed-loop question.
+
+#### F. Our study (suggestion)
+Working title: When does a world model pay off for IoT intrusion response? A cost-aware comparison of model-based and model-free RL with evidential beliefs.
+
+Research questions:
+- RQ1: Does a learned world model reduce real steps vs PPO and vs high-replay DDQN at equal compute?
+- RQ2: What does it cost (training compute, hub latency, engineering complexity)?
+- RQ3: Does the explicit DS belief help MB and model-free agents equally (belief x MB interaction; the new question)?
+- RQ4: Do gains survive held-out families, drift and limited real data?
+
+Arms (core arms run with and without the DS belief):
+| Arm | What it is | Why |
+|---|---|---|
+| A | PPO | reference |
+| E | DDQN | current best |
+| E+ | DDQN with many updates per sample | Kielak / van Hasselt control |
+| C | PPO + GRU residual input | GRU signal vs imagination |
+| MB-T1 | DDQN + short imagined transitions (Dyna/MBPO style) | main MB arm |
+| MB-T2 (optional) | Dreamer-style learned latent belief | explicit DS belief vs learned belief |
+| MB-P (optional) | decision-time planning distilled into the policy (ACDZero style) | does distillation remove hub cost |
+
+Budgets: same real steps; same compute; same number of updates.
+Regimes: unlimited simulator; limited real data; drift; held-out families.
+Metrics: Section 149 groups, plus steps to threshold with seed counts (non-crossing runs censored), performance profiles, retention, 1-step and k-step world-model error, mismatch correlation.
+Statistics: at least 10 seeds for heavy arms, 20 where cheap (CyberWorld used 3); confidence intervals.
+
+#### G. Steps
+In this chat (structure and research):
+1. Read in full: van Hasselt, Kielak, MBPO, Lambert, FEMRL, ACDZero.
+2. Write RQs, hypotheses and pass rules before any run.
+3. Arm registry and the three budget matchings.
+4. Decide what the world model predicts; Dyna vs Dreamer style; imagination length.
+5. Design the offline world-model fidelity test.
+On the other device (later):
+6. Offline fidelity test on real CICIoT2023 windows.
+7. Main comparison.
+8. Stress tests (held-out families, drift, degraded world model).
+9. Write-up.
+
+#### H. Estimated outcomes (estimates, not results)
+| Question | Estimate | Confidence | Basis |
+|---|---|---|---|
+| Real steps vs PPO | MB clearly fewer | medium-high | CyberWorld, MBPO, FEMRL |
+| Real steps vs high-replay DDQN | roughly a tie | medium | van Hasselt, Kielak, CyberWorld vs GNN-PPO |
+| Final return, unlimited simulator | tie or MB slightly lower | medium | Wang et al., Moerland |
+| Training compute and wall-clock | MB higher | high | DrQ-v2, CyberWorld limits |
+| Hub cost at deployment | equal for MB-T; higher for MB-P unless distilled | high | design logic, ACDZero |
+| Held-out families (0-day) | no MB advantage, possibly worse | medium | imagination has no 0-day; CyberWorld only scripted attackers |
+| Harmful actions while learning | MB fewer with limited data | medium | NB-IoT motivation |
+| Stability after learning | MB possibly better | low-medium | CyberWorld retention |
+| Belief x MB interaction | unknown; belief may help model-free more | low | untested; the novel part |
+Most likely result: conditional. MB pays only with limited real data (fewer real steps, safer learning), costs more compute, ties high-replay DDQN, no 0-day advantage. Still publishable as a crossover map with full cost accounting.
+Main trap: action effects are hand-written, so the world model learns our assumptions back and imagination may match the simulator unrealistically well. Test by changing the simulator's action effects so the world model's learned version no longer matches.
+
+#### I. Novelty wording
+Safe (pending database sweep): "To our knowledge, the first cost-aware comparison of model-based and model-free RL for belief-driven IoT intrusion response, with sample-, compute- and update-matched baselines, held-out attack families and hub deployment cost."
+Do not claim: first world model for cyber defense (CyberWorld); first MBRL in IoT or wireless (NB-IoT, spectrum access, UAV papers); first federated MBRL (FEMRL); "MB is more sample-efficient" as a finding.
+
+#### J. Compute budget and Colab feasibility
+- 200k steps = Wang et al.'s robotics budget; 3.2M = CyberWorld's PPO budget in a larger environment (PPO needed 2.3M to 3.1M there). Neither is our budget. With 120-step episodes: 200k = ~1,700 episodes; 3.2M = ~27,000.
+- Colab limits (third-party summary, verify on Colab's FAQ): free sessions disconnect after 12 h, idle after about 90 min; Pro up to 24 h; Pro+ background execution; high-end GPUs best effort.
+- SB3 recommends CPU for PPO with MlpPolicy (GPU utilization poor, can be slower); use parallel environments (SubprocVecEnv) to use CPU cores. GPU only matters for the Dreamer-style MB arm (and for training EDL/GRU viewers).
+- Time per run (estimates; speed depends on environment step cost):
+| Environment per step | ~speed | 200k | 3.2M |
+|---|---|---|---|
+| viewer outputs looked up, NumPy DS fusion | ~2,000 steps/s | ~2 min | ~27 min |
+| light per-step computation | ~500 steps/s | ~7 min | ~1.8 h |
+| viewer networks per window in Python | ~100 steps/s | ~33 min | ~9 h |
+| heavy Python loops | ~20 steps/s | ~2.8 h | ~44 h |
+- Recurrent PPO roughly 2 to 4x slower; DQN somewhat slower; E+ slower by its update ratio (estimates).
+- Grid example (5 arms x belief on/off x 20 seeds = 200 runs): 200k steps = ~5.6 h at 2,000 steps/s, ~22 h at 500; 3.2M = ~3.7 days at 2,000, ~15 days at 500; tuning on top.
+- Speed-ups: precompute frozen viewer outputs (replay mode); batch viewers across parallel environments; DS fusion in NumPy; device="cpu" and n_envs = cores; checkpoint model, normalization stats and DQN replay buffer to Drive; resume with reset_num_timesteps=False.
+- Plan: pilot one 100k-step run, read SB3's fps and the learning curve, set the budget at 2 to 3x the flattening point. Colab for pilots and single runs; local machine or university cluster for the seed grid.
+
+#### K. Updates to earlier notes
+1. The pitfalls SoK is cited by CyberWorld as USENIX Security 2026 (secondary source; verify) — closes the venue item in the 1 December update.
+2. CyberWorld is now the closest paper for the MBRL comparison; add it to the novelty tables.
+3. Section 149 arms extended with E+, MB-T1, MB-T2 and MB-P; arm registry still needed.
+
+#### L. Open items
+1. Read the papers listed in G.1 in full; verify all items marked (verify).
+2. Pilot run to measure steps per second and the learning-curve flattening point.
+3. Decide Dyna-style vs Dreamer-style for MB-T, and whether MB-T2 and MB-P are in scope.
+4. Add MBRL query strings to the database sweep: ("model-based" OR "world model") AND ("reinforcement learning") AND (intrusion OR "cyber defense" OR IoT).
+5. Carry forward all earlier open items.
+
+Sources:
+- Wang et al. 2019: https://arxiv.org/pdf/1907.02057
+- Moerland et al. survey: https://arxiv.org/pdf/2006.16712
+- MBPO: https://arxiv.org/pdf/1906.08253
+- van Hasselt et al. 2019: https://papers.nips.cc/paper/2019/hash/1b742ae215adf18b75449c6e272fd92d-Abstract.html
+- Kielak 2020: https://arxiv.org/pdf/2003.10181
+- Lambert et al. 2020: https://arxiv.org/abs/2002.04523
+- DrQ-v2: https://arxiv.org/pdf/2107.09645
+- CyberWorld: https://arxiv.org/pdf/2609.31893
+- ACDZero: https://arxiv.org/abs/2601.02196
+- Hammar and Stadler: https://arxiv.org/pdf/2111.00289
+- Iannucci and Barba 2019: https://www.cse.msstate.edu/wp-content/uploads/2019/11/ic12.pdf
+- IoT security survey (Dyna-Q): https://arxiv.org/pdf/1801.06275
+- NB-IoT MBRL: https://doaj.org/article/6c3b488358344d9c9648925f54797829
+- Spectrum access (Li et al. 2020): https://ieeexplore.ieee.org/document/9069218
+- RADAR: https://arxiv.org/pdf/2110.09236
+- FEMRL: https://arxiv.org/abs/2109.05549
+- Bandit argument: https://arxiv.org/pdf/2601.04842
+- Trident: https://arxiv.org/pdf/2608.04317
+- Colab limits (third-party summary): https://apis.io/rate-limits/google-colab/google-colab-rate-limits/
+- SB3 CPU recommendation: https://stable-baselines3.readthedocs.io/en/master/_modules/stable_baselines3/common/on_policy_algorithm.html
