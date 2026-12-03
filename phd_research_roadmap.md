@@ -8702,3 +8702,502 @@ Full text was read for Zaro (arXiv 2611.00713) and the OpenTriIDS abstract and i
 5. Sensors 3005 column meanings.
 6. All decision-matrix scores and expected gains, which are my estimates.
 7. The ≤1-hour benign warm-up target in T7, which is a guess to be tested.
+
+
+---
+
+## UPDATE — 3 December 2026 (new sections only; everything above is unchanged)
+
+**Notes on this update:**
+- Sections continue from 150.
+- To avoid more name clashes, the research report's architectures A1–A5 are renamed **ARCH-1 to ARCH-5** (A1–A4 are already the 27 Nov arms).
+- The simulator checklist IDs carry a **C- prefix** (D1–D3, P1–P2, B0–B3 and E are already arm or baseline names).
+- The test plan keeps **T0–T8**; these are not the SoK pitfall codes such as T-VA.
+
+### 151. Deep search: choosing the main model infrastructure (zero-day IoT defense; CICIoT2023 first, then 5G-NIDD)
+
+**Status:**
+- Literature-and-reasoning report from a research agent, 3 Dec 2026. No simulations.
+- Read levels: full text for Zaro (arXiv 2611.00713) and the OpenTriIDS abstract and introduction. Most other items abstract or snippet only (marked in the tables).
+- The user's own scores (oracle 0.93, deployable PPO about 0.5, 5G failure) are from memory and unverified.
+- Decision-matrix scores and expected gains are estimates, not results.
+
+**Bottom line:** the next idea to study is a calibrated, open-set perception layer, measured on its own, before any more RL tuning.
+- **Perception:** a tree-ensemble classifier with a binary "any attack" head, plus a distance-to-known-prototypes "unknown" score, plus the benign-only GRU and MMPP timing viewers.
+- **Calibration:** every score becomes a conformal p-value before fusion.
+- **Decision:** a simple belief-threshold response policy. RL stays only if it beats tuned thresholds.
+
+#### A. Diagnosis: why deployable is about 0.5 and 5G fails
+1. **Perception is the bottleneck.** Oracle 0.93 vs deployable about 0.4–0.5. Switching between PPO and DDQN cannot recover information the belief does not contain.
+2. **Unseen-family detection is low and unstable even for strong detectors** at a realistic 1% false-alarm budget.
+   - Source: Zaro, corrected CIC-IDS2017, leave-one-attack-out, 5 seeds.
+   - RF 76.2%, XGBoost 40.2%, 1D-CNN 25.8%, FT-Transformer 22.8%.
+   - Isolation Forest 10.5% and an autoencoder 4.6%, despite AUROC 0.88 and 0.90.
+3. **Classifier confidence can point the wrong way.** XGBoost softmax confidence had AUROC 0.32 on zero-day botnets (Purkaystha et al., Sensors 26(18):5863, 2026).
+4. **EDL's ignorance value u has no reliable absolute meaning** (Bengs et al., ICML 2024). It can still rank inputs. Fixed ramps built on u therefore carry little that transfers.
+5. **CICIoT2023 scores are inflated.**
+   - 39–55% of rows are exact duplicates, depending on the release.
+   - IAT acts as a capture-time shortcut.
+   - Best macro-F1 is 0.733 after leakage control (Electronics 15(22):5421, 2026).
+6. **5G-NIDD uses a different representation.**
+   - Argus flow features, vs CICIoT2023's packet-window statistics.
+   - Near-perfect record-level results depend on acquisition-order metadata; leakage-aware results are 71–73%.
+   - Suspected benign-class contamination (unverified audit).
+   - Cross-dataset transfer without adaptation mostly collapses: EBM 0.998 within → 0.328/0.330 across; NetsLab → 5G-NIDD balanced accuracy 0.50–0.56.
+   - The 5G-NIDD → NetsLab direction kept 0.81–0.83 for flooding and scanning, so collapse depends on task and direction.
+   - Label-efficient adaptation recovered about 0.93.
+
+#### B. Recommended main infrastructure: ARCH-1, "calibrated open-set perception + belief filter + structured response policy"
+| Layer | Choice |
+|---|---|
+| Data | De-duplicated; shortcut fields dropped; capture-file splits; ideally one feature extractor for all datasets |
+| Perception (viewers) | (a) tree ensemble (LightGBM/XGBoost/RF) with a binary "any attack" head; (b) prototype / Mahalanobis / kNN distance on tree-leaf or penultimate embeddings for "unknown"; (c) GRU next-window residual (benign-only); (d) MMPP timing likelihood |
+| Calibration | Split-conformal p-values on known-family validation, for every viewer score, before mass conversion |
+| Fusion | Averaging vs Dempster vs Yager vs discounted DS, chosen by experiment; K and Ω kept as policy inputs |
+| Belief over time | HMM/Bayes forward filter, or keep k but fit it on validation |
+| Decision | Tuned multi-threshold policy on the belief (one threshold per rung), then contextual bandit (LinUCB/Thompson), then DDQN only with a closed-loop simulator. PPO is not the core |
+
+- **Why thresholds.** Hammar & Stadler model intrusion prevention as optimal stopping.
+  - The optimal defender policy is a threshold on the belief (arXiv 2106.07160, CNSM 2021).
+  - An optimal multi-threshold policy exists when several stops are allowed (arXiv 2111.00289, IEEE TNSM 2022).
+- **Why a bandit for the current environment.** In a row-replay environment, actions don't change future traffic, so it is a contextual bandit. Precedent: SOC triage formalised as a CMDP with γ = 0, run with PPO as an offline contextual bandit (arXiv 2611.05746).
+- **Expected gain (estimate):** about 0.5 → 0.6–0.75 normalized return on cleaned CICIoT2023. Open-set macro-F1 near 0.77 is achievable per OpenTriIDS; our ceiling is 0.93.
+
+#### C. Candidate architectures and decision matrix (estimates; 1–5, 5 = best)
+| ID | Architecture | Known F1 | Zero-day | Low FPR | Speed | Compute | Simplicity | Flexibility | Adaptability | Total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ARCH-1 | Trees + prototype/Mahalanobis rejection + GRU/MMPP benign viewers + conformal + averaging/Yager + belief filter + threshold policy | 5 | 4 | 4 | 5 | 5 | 4 | 5 | 4 | 36 |
+| ARCH-2 | ARCH-1 perception + full DS (K and Ω as features) + contextual bandit or DDQN | 5 | 4 | 4 | 5 | 5 | 3 | 5 | 4 | 35 |
+| ARCH-3 | Supervised-contrastive / prototype MLP embedding + kNN + conformal + recurrent policy | 4 | 4 | 3 | 4 | 4 | 3 | 4 | 5 | 31 |
+| ARCH-4 | Current: EDL + GRU + MMPP → DS → PPO (with fixes) | 3 | 3 | 3 | 4 | 4 | 2 | 3 | 2 | 24 |
+| ARCH-5 | Foundation-model embeddings (netFound-type) + kNN + policy | 4? | 3? | 3? | 1 | 1 | 2 | 4 | 4 | 22 |
+
+- **ARCH-1:** every component has rigorous support, and it is the cheapest.
+- **ARCH-2:** keeps the DS contribution. RL stays only if it beats tuned thresholds.
+- **ARCH-3:** best neural route for Paper 2, because embeddings and prototypes average well across homes.
+- **ARCH-4:** too many weak links (EDL absolute u, uncalibrated ramps, RL used as the detector).
+- **ARCH-5:** too heavy and unproven for zero-day IoT on a Pi-class hub.
+
+#### D. Evidence: rigorous zero-day / open-set results
+Read level: F = full text, A = abstract, S = snippet.
+
+**CICIoT2023 and closest controlled analogues**
+| Method (source) | Protocol | Result | Read | Flags |
+|---|---|---|---|---|
+| OpenTriIDS: RF + confidence gate + prototype rejection (Wu et al., Sensors 26(20):6369, 2026) | Open-set, held-out families, 3 seeds; vs MSP, OpenMax, ORI, EFC, Energy, Mahalanobis | Open-set macro-F1 76.81% (XGBoost + rejection 76.27%) vs RF open-set baseline 52.72%, confidence-only 50.74%; closed-set RF 91.07% | F (abstract + intro), S | Documented operating points, not matched budget; unknown recall depends on the holdout |
+| Leakage-controlled classification (Electronics 15(22):5421, 2026) | Duplicates removed, IAT excluded, capture-time-blocked 5-fold CV, nested tuning | Best macro-F1 0.733 ± 0.098 (XGBoost); tree ensembles tied | S | Closed set; shows the honest ceiling |
+| Explainable XGBoost, unseen-family (Sensors 26(10):3005, 2026) | One family held out at a time | 0.9566 closed-world → 0.8194 unseen-family mean | S | Column labels not verified |
+| Hybrid IDS with drift detection (Sensors 26(16):5117, 2026) | One family held out (MITM-ArpSpoofing only) | RF 85.18%, Isolation Forest 7.05%, framework 85.26% | S | One family only |
+| MCDE calibrated dual evidence (PMC13605448, 2026) | Held-out family excluded from preprocessing, fitting, evidence and threshold calibration; 1% target FPR; 3 seeds | Numbers not retrieved | S | Best-specified protocol seen |
+| Semantic multi-agent IDS (arXiv 2606.10323, preprint) | Leave-one-attack-out | Mean detection 0.879 | S | Dataset mapping unclear; not peer-reviewed |
+| Fuzzy IAT rules (GitHub capstone) | Mirai held out | 75.88% | S | Uses the IAT shortcut; do not trust |
+| Zaro (arXiv 2611.00713; corrected CIC-IDS2017) | LOAO, 6 families, 5 seeds, threshold at 1% FPR on benign validation only | See A.2; MSP open-set RF 67.0%, XGB 52.7% | F | Clean; random split for known classes (flagged by the authors) |
+
+**5G-NIDD and cross-dataset**
+| Study | Result | Read | Flags |
+|---|---|---|---|
+| 5G-NIDD dataset (Samarakoon et al., arXiv 2212.01298) | 1,215,890 records; 8 attacks; UDPFlood is 61.9% of attack traffic | S | Mostly floods and scans |
+| Zero-X open-set federated (arXiv 2407.02969) | AUROC per held-out attack (IID): HTTPFlood 89.86, UDPFlood 87.21, SYNFlood 90.42, ICMPFlood 100, SlowrateDoS 11.57, UDPScan 98.53, TCPConnectScan 99.24, SYNScan 98.51 | S | Preprint; low-rate DoS is the hard case |
+| Damasceno et al., tree models (SMC 2026, author PDF) | About 99% for ICMP Flood, SYN Scan, Slowrate DoS held out; near-total failure for UDP Flood; TCP Connect Scan above 50% only for CatBoost | F (via subagent) | SMOTE before split; numbers read from a chart |
+| X-MAG-COS (Alqithami; GitHub) | UDPFlood held out: AUROC 0.4533 (another version 0.4818), recall 0.0032 | S | Two conflicting versions |
+| Multi-plane 5G IDS, EBM (Computer Networks 2026, S1389128626006845) | Within 0.998 (5G-NIDD), 0.985 (TUC); cross 0.328 (5G-NIDD → TUC), 0.330 (TUC → 5G-NIDD) | S | Peer-reviewed; symmetric collapse |
+| Abraheem & Edhirig (WAUJPAS 4(2):200–214, 2026, doi 10.63318/waujpasv4i2_24) | Balanced accuracy 5G-NIDD → NetsLab vs reverse: 0.518/0.505 (application-layer DoS), 0.807/0.500 (flooding), 0.834/0.558 (scanning); about 0.93 after label-efficient adaptation; a classifier can tell which dataset a flow came from | S | Exporter fingerprint |
+| Leakage-aware binary 5G-NIDD (Abraheem, Arhoumah, Fokla et al., WAUJPAS 2026) | Near-perfect record-level results depend on acquisition-order metadata; leakage-aware RF 71.16%, RFF-SVM 73.09% | S | Order/session leakage |
+| 5G-NIDD duplicate audit (GitHub trungdatrung) | Claims 281,529 flows (58.91% of Benign) are corrupted duplicates of UDP-flood traffic | S | Not peer-reviewed |
+| CICIoT2023 ⇄ CICIoMT2024 (GitHub) | Macro-F1 0.93–0.94 within → 0.33–0.34 across | S | Not peer-reviewed |
+| BRIDGE / TCH-Net (arXiv 2604.11324) | Main F1 0.8296, AUC 0.9380; leave-one-dataset-out about 0.39–0.47, best baseline 0.5577 (third-party summary) | A, S | Feature coverage only 15–93% per dataset |
+| CICIoT2023 → 5G-NIDD directly | No peer-reviewed study found | — | Evidence gap |
+
+#### E. Belief / uncertainty methods: ranking for the hub
+1. Prototype / distance rejection on tree models (OpenTriIDS; DA-DCC-IDS).
+2. Conformal p-values for every score. They guarantee coverage on benign data if data is exchangeable; they control false alarms, not detection.
+3. Supervised binary attack head.
+4. GRU residual and MMPP timing viewers as supporting benign-only evidence.
+5. Ensembles or MC dropout, if staying neural.
+   - MC dropout: AUROC 0.66 and a 13.01% catch rate on zero-day botnets (Purkaystha).
+   - Talpini et al.: Bayesian NN AUROC 0.84 vs 0.75 and 0.89 vs 0.77 for a plain NN on ToN-IoT.
+6. EDL only as a relative-ranking signal (Bengs et al.; "mirage" critique, arXiv 2402.06160).
+7. Foundation models and LLMs: not hub-ready. ET-BERT fell 0.91 → 0.59 and YaTC 0.93 → 0.68 when shortcut features were randomized (SoK, arXiv 2503.20093).
+
+Notes:
+- **Benign-only one-class detectors** catch little at a 1% false-alarm budget, even with good AUROC (Zaro; Sensors 5117).
+- **DS fusion did not beat averaging when sources agreed** (EviDS-UAV: 97.53% vs 97.20%, p = 0.332). Keep DS for K and Ω as features and for explanation, unless a test shows a gain.
+- **DA-DCC-IDS:**
+  - Its main open-set AUROCs (0.961/0.973/0.946 on TON_IoT/IoT-23/N-BaIoT) used fusion weights tuned on 5,044 labelled unknown rows, so they are not deployable zero-day numbers.
+  - The fairer figure is zero-shot leave-one-family-out on TON_IoT: 0.972/0.952.
+  - Unseen device types were near chance.
+  - Cost: 53.3 µs per sample, 46.5 MB.
+
+#### F. Decision methods
+| Method | Detection? | Response? | Verdict |
+|---|---|---|---|
+| Supervised cost-sensitive classifier | Yes (best) | Partly | Core for detection; DRL on labelled IDS data acts as a supervised learner (Lopez-Martin et al., ESWA 141:112963, 2020) |
+| Threshold policy on belief | Yes | Yes | Core for response (Hammar & Stadler) |
+| Contextual bandit | No | Yes, when actions don't change future state | Right formulation for row replay; a multi-tier bandit IDS cut cost to 5.69% of full on CSE-CIC-IDS2018 (Appl. Sci. 15(11):6362) |
+| DQN / DDQN | Not needed | Yes | Upgrade path with a closed-loop simulator (our runs: DDQN 0.23 > PPO 0.12) |
+| PPO / recurrent PPO | Not needed | Yes, with a real simulator | Not the core; Siamese+PPO reports 93.94% zero-day detection, FPR 2.21%, but the roles are entangled and the protocol unclear |
+| Belief-POMDP (Le & Stadler, CNSM 2025, arXiv 2509.06539) | — | Yes | Template for Paper 1's formal model |
+| Q-BIRD (arXiv 2606.07796) | — | Simulation only | Damage 28.0 vs 36.0; no IDS dataset |
+| ACDZero (arXiv 2601.02196) | — | Yes | Only with a world model |
+| Offline RL (CQL, IQL) | — | Possible | No IoT-hub evidence found |
+
+Warning: the DRL-pitfalls SoK (McFadden et al., USENIX Security 2026, arXiv 2602.08690) found 11 pitfalls across 66 papers, 5.8 per paper on average. One of them is using RL without justifying it over simpler methods.
+
+#### G. Ranked improvement levers for the existing pipeline
+| Rank | Lever | What to do | Impact / cost |
+|---|---|---|---|
+| 1 | Data hygiene and splits | De-duplicate; drop label-conflicting rows; drop IAT, timestamps, IDs; split by capture file/time; check a classifier can't predict the capture window | Makes numbers honest (may lower known F1) / low |
+| 2 | Binary attack head as a viewer | P(attack) from a tree model trained on known families | Large zero-day gain / low |
+| 3 | Distance-based unknown viewer | Prototype/Mahalanobis on tree-leaf (SVD) or penultimate embeddings; at least 3 prototypes per class; per-device statistics if device IDs exist | Large / low |
+| 4 | Calibrated mass conversion | Split-conformal p-values on known-family validation; mass(unknown) from the minimum p over known classes | Medium–large; also fixes 5G scaling / low |
+| 5 | Fusion rule by experiment | Averaging vs Dempster vs Yager vs discounted DS; keep K and Ω as policy inputs | Small on accuracy, large on interpretability / low |
+| 6 | Proper belief filter | HMM/Bayes forward filter, or fit k on validation | Medium (detection delay, stability) / low–medium |
+| 7 | Leak-free unknown exposure for the policy | Nested leave-one-family-out: a second known family is the pseudo-unknown for training policy and thresholds; never the outer held-out family | Medium / medium |
+| 8 | Policy class | Tuned multi-threshold first, then LinUCB/Thompson, then DDQN | Stability, simplicity / low |
+| 9 | Reward | Costs in operational units (missed attack bytes, wrongly blocked benign seconds, action cost); report false isolations per hour | Comparability / low |
+| 10 | Curriculum (closed loop only) | Known families and easy floods → pseudo-unknown families → low-rate attacks | Small–medium / medium |
+| 11 | Windowing | Keep 5 s but test 1 s and 10 s; report time-to-detect | Small–medium / low |
+
+#### H. Dataset pitfalls and recommended preprocessing
+**CICIoT2023**
+- **Duplicates:**
+  - 39.0% exact duplicates in the class-balanced six-class release (Electronics 15(22):5421).
+  - 54.8% of valid raw rows (arXiv 2608.10349).
+  - One non-peer-reviewed audit: under a shuffled split, 59.1% of test rows had exact twins in training; macro-F1 fell 0.275 with a de-duplicated, file-grouped split.
+  - Conflict: another audit found only 15.3% duplicates. Audit your own copy.
+- **Shortcut feature:** IAT behaves like a capture-time artefact; two 2026 papers drop it (one is Sensors 26(23):7474). One audit identified a row's capture window with 99.9997% accuracy.
+- **Rare, weak classes:** Brute Force and Web.
+- **Representation:** features are per-packet-window statistics, not flows, so they are not portable to Argus/NetFlow datasets (see Section 153.A).
+- **Recommended:**
+  - Keep the numeric features minus IAT and any time/ID columns.
+  - De-duplicate and remove label conflicts.
+  - Split by capture file.
+  - Or re-extract from pcaps with the same tool used for 5G-NIDD.
+
+**5G-NIDD**
+- **Few, easy families;** UDPFlood dominates.
+- **Hard hold-outs:** UDPFlood and Slowrate DoS fail in several studies.
+- **Data problems:** suspected benign contamination (unverified audit); acquisition-order leakage; Argus exporter fingerprint.
+- **Recommended:**
+  - Base-station-aware splits (train BS1, test BS2).
+  - Drop order/ID fields and de-duplicate the benign class.
+  - Report UDPFlood and Slowrate hold-outs separately.
+  - Never pool with CICIoT2023 features without a common extractor.
+
+#### I. Test plan (T0–T8; nothing run yet)
+| Step | Test | Pass | If fail |
+|---|---|---|---|
+| T0 | Data audit on CICIoT2023 and 5G-NIDD: duplicates, label conflicts, capture-ID predictability | Capture-window classifier ≤ chance + 10 points after cleaning | Drop more fields / re-extract from pcaps |
+| T1 | Perception-only leave-one-family-out (7 families, ≥5 seeds): detection at 1% FPR, AUROC, worst family | Mean unseen detection ≥ 0.60 at 1% FPR; no family < 0.30; known macro-F1 ≥ 0.70 on cleaned data | Strengthen levers 2–3 before any RL |
+| T2 | Calibration | ECE ≤ 0.05 on known classes; conformal benign false alarms within ±1 point of target | Re-fit conformal sets per site |
+| T3 | Fusion arms: averaging, Dempster, Yager, discounted DS, best single viewer | DS beats averaging outside the 95% CI over seeds | Use averaging; keep DS for K/Ω and explanation |
+| T4 | Decision arms on the same belief: tuned thresholds, cost-sensitive classifier, LinUCB, DDQN, PPO | RL kept only if it beats tuned thresholds outside the CI | Thresholds become the main policy |
+| T5 | Oracle-gap decomposition: add controlled noise to the oracle belief | Return-vs-belief-quality curve explains ≥ 80% of the 0.93 → 0.5 gap | Look for policy or environment bugs |
+| T6 | 5G-NIDD within-dataset leave-one-family-out (base-station split, de-duplicated) | Floods/scans ≥ 0.9 detection; UDPFlood/Slowrate reported honestly | Check the benign-contamination fix |
+| T7 | Cross-dataset with a common extractor and benign warm-up from the target | AUROC ≥ 0.80 after ≤ 1 hour of target benign calibration (estimate) | Add few-shot target labels |
+| T8 | Hub cost on a Pi-class device | ≤ 10 ms per 5 s window end-to-end; model ≤ 50 MB | Prune trees / fewer prototypes |
+
+#### J. Do not claim
+- 99% CICIoT2023 accuracy from random row splits as zero-day evidence.
+- That DS fusion beats averaging, unless T3 shows it.
+- That EDL's u is a calibrated probability of "unknown".
+- That RL is needed for detection, or that PPO beats a tuned threshold, without T4.
+- Cross-dataset or 5G generalisation from training on each dataset separately.
+- AUROC alone; always report detection at a fixed low FPR.
+- The 98.67% NGIDS-DS + 5G-NIDD figure as DS evidence (it comes from a GNN paper).
+- Zero-day results where thresholds or fusion weights were tuned on unknown samples (the DA-DCC-IDS main protocol).
+
+#### K. Corrections to earlier notes
+1. **98.67% misattributed (Section 29, paper 10, and later prompts).**
+   - The 98.67% comes from a GNN + attention + SHAP model (Azeez et al., CMC 87(3), 2026, doi 10.32604/cmc.2026.074930).
+   - The DS hybrid IDS (Qiu et al., Computers & Security 117, 2022) fuses packet- and flow-based IDS and was not shown to use 5G-NIDD.
+2. **"BF-PPO" label (Section 75):** the Le & Stadler abstract read describes a POMDP model and an efficient learning method but does not use the name BF-PPO. Verify in the full paper before using the name.
+3. **DA-DCC-IDS main open-set numbers** used fusion weights tuned on labelled unknown rows, so they are not deployable zero-day results.
+4. **CICIoT2023 duplicate share** depends on the release and subset; audits range from 15.3% to 59.1%.
+
+#### L. Least-certain claims
+**Least certain:**
+- MCDE numbers (page blocked).
+- BRIDGE leave-one-dataset-out figures (third-party summary).
+- The 5G-NIDD benign-contamination figure (not peer-reviewed).
+- X-MAG UDPFlood AUROC (two versions).
+- Sensors 3005 column meanings.
+- All decision-matrix scores and expected gains (estimates).
+- The ≤ 1-hour warm-up target in T7 (a guess to test).
+
+**Not re-verified in this pass:** CyberWorld, both DQN-IDS papers, DeepEdgeIDS, FedAtten-DRL, ZAID, MS-ZeroWall, VAEMax, FIRCE, conformal botnet, Corsini & Yang, neurosymbolic NIDS, Trust-By-Learning, SHIELD, FRL-IPS, FMADRL, FEMRL, MI2DAS, Jahangir et al., Apruzzese et al.
+
+#### M. Key references (mostly abstract/snippet level; verify before citing)
+
+**CICIoT2023 and controlled analogues**
+- Zaro (corrected CIC-IDS2017, leave-one-attack-out): https://arxiv.org/pdf/2611.00713
+- OpenTriIDS: https://www.mdpi.com/1424-8220/26/20/6369
+- Leakage-controlled CICIoT2023: https://www.mdpi.com/2079-9292/15/22/5421
+- CICIoT2023 duplicates: https://arxiv.org/pdf/2608.10349
+- IAT as capture artefact: https://www.mdpi.com/1424-8220/26/23/7474
+- Unseen-family XGBoost: https://doi.org/10.3390/s26103005
+- Hybrid IDS with drift detection: https://doi.org/10.3390/s26165117
+- MCDE: https://pmc.ncbi.nlm.nih.gov/articles/PMC13605448
+
+**5G-NIDD and cross-dataset**
+- 5G-NIDD dataset: https://arxiv.org/pdf/2212.01298
+- Zero-X: https://arxiv.org/pdf/2407.02969
+- Damasceno et al.: https://www.cin.ufpe.br/~amb4/assets/smc2026Gabi.pdf
+- X-MAG: https://github.com/alqithami/xmag
+- Multi-plane 5G IDS (EBM): https://www.sciencedirect.com/science/article/pii/S1389128626006845
+- WAUJPAS 5G-NIDD papers (bidirectional transfer; leakage-aware): https://waujpas.com/index.php/journal/article/view/509 and https://waujpas.com/index.php/journal/article/download/471/353/823 (verify which is which)
+- 5G-NIDD duplicate audit: https://github.com/trungdatrung/5G_IDS_Project
+- The 98.67% GNN paper: https://www.techscience.com/cmc/v87n3/66904/html
+- BRIDGE: https://arxiv.org/abs/2604.11324
+
+**Uncertainty and belief methods**
+- Purkaystha et al.: https://www.mdpi.com/1424-8220/26/18/5863
+- Talpini et al.: https://arxiv.org/abs/2310.10655
+- DA-DCC-IDS: https://scholarbro.com/p/286219-da-dcc-ids-trustworthy-open-set-iot-intrusion-detection-under-tempora
+- EDL faithfulness (Bengs et al.): https://arxiv.org/html/2402.09056v2
+- EDL "mirage" critique: https://arxiv.org/pdf/2402.06160v1
+- EviDS-UAV: https://arxiv.org/pdf/2609.01742
+- Traffic foundation models SoK: https://arxiv.org/pdf/2503.20093
+- netFound: https://arxiv.org/pdf/2310.17025
+
+**Decision methods**
+- Lopez-Martin et al. 2020: https://uvadoc.uva.es/bitstream/10324/54271/1/Application-of-deep.pdf
+- Hammar & Stadler: https://arxiv.org/html/2106.07160.pdf and https://arxiv.org/abs/2111.00289
+- SOC triage as contextual bandit: https://arxiv.org/pdf/2611.05746
+- Bandit multi-tier IDS: https://doi.org/10.3390/app15116362
+- Siamese+PPO: https://arxiv.org/pdf/2609.26115
+- Le & Stadler: https://arxiv.org/abs/2509.06539
+- Q-BIRD: https://arxiv.org/abs/2606.07796
+- ACDZero: https://arxiv.org/abs/2601.02196
+- DRL pitfalls SoK: https://arxiv.org/pdf/2602.08690
+
+---
+
+### 152. Deployable vs "persistence" (label-aware) results in other papers
+
+**Status:**
+- Short search: 4 queries and 2 full reads.
+- Read levels: Arp et al. main text read in full; Celik et al., Ebi et al., and Baisero & Amato at abstract/snippet level.
+- "Persistence" means the label-aware reference version from Section 143.3: each window carries its true label, like the 0.93 oracle run.
+
+#### A. Short answer
+- Very few papers split their results the way we do.
+- Most published high scores sit closer to the persistence side. The label is rarely passed in directly, but it leaks in through the setup.
+- The few papers that test the deployable way get scores near ours.
+
+#### B. How common leakage is
+- **Arp et al.,** "Dos and Don'ts of Machine Learning in Computer Security" (USENIX Security 2022; arXiv 2010.09470), studied 30 top-tier security ML papers:
+  - data snooping (training with information unavailable in practice): present in 57%, at least partly in 73%;
+  - sampling bias: at least partly present in 90%;
+  - lab-only evaluation: 47%;
+  - inappropriate performance measures: 33%;
+  - biased parameter selection (e.g., thresholds calibrated on test data): 10%;
+  - every paper had at least three pitfalls; only 22% of instances were discussed in the text.
+- **IoT example (Arp et al., Kitsune's Mirai capture):**
+  - A one-feature packet-count boxplot rule beat the Kitsune autoencoder ensemble at low false-positive rates.
+  - AUC 0.998 vs 0.968; TPR at FPR 0.001: 0.996 vs 0.882.
+  - The reason: the lab attack was overly conspicuous.
+- **DRL-pitfalls SoK (1 Dec update, section H):** 19 of 66 deep-RL security papers fully or partly assumed things a live system can't have (perfect state knowledge, live labels, unlimited queries).
+
+#### C. Three groups of papers
+| Group | Where labels sneak in | Typical scores | Examples |
+|---|---|---|---|
+| Leaky (closer to persistence) | Shuffled row splits on data with many duplicate rows; shortcut features like IAT; thresholds tuned on test data | 0.97–0.99+ | Shuffled-split CICIoT2023 results; 5G-NIDD results that depend on capture order |
+| Deployable inputs, lab conditions | Agent sees only observations, but trains and tests in the same simulator against fixed attackers | Good inside the simulator, untested on real held-out data | Q-BIRD, CyberWorld, CAGE entries |
+| Deployable inputs and conditions | Held-out families, thresholds from benign/known data only, capture-grouped splits | About 0.7–0.8 | OpenTriIDS 76.81% open-set macro-F1 (CICIoT2023); leakage-controlled CICIoT2023 0.733 (known families only); leakage-aware 5G-NIDD 71–73%; Zaro RF 76.2% unseen-family detection at 1% FPR (CIC-IDS2017) |
+
+#### D. Papers that report both versions
+- **These are rare.** The closest are:
+  - known-attacks vs unseen-family pairs (OpenTriIDS: 91.07% closed-set vs 76.81% open-set; an XGBoost study: 0.9566 → 0.8194);
+  - leaky vs leakage-controlled pairs;
+  - in RL, model-based RL with learned vs true dynamics (Wang et al. 2019, Section 150).
+- **Gap in our notes:** in the cyber-defense RL papers here (Q-BIRD, Le & Stadler, CyberWorld), none of the baselines read is a perfect-perception agent.
+- Our 0.93 vs 0.5 pair is therefore better practice than most, and it is the perception-gap contribution candidate (candidate 1, Section 132).
+
+#### E. Legitimate use of the label-aware version: as a teacher, never as a result
+- **Privileged information in detection.** Celik et al., "Detection under Privileged Information" (ACM AsiaCCS 2018; doi 10.1145/3196494.3196502; arXiv 1603.09638):
+  - trained detectors with features available at training time but not at runtime;
+  - the deployed model uses only runtime features;
+  - reported an average 4.8% decrease in detection error for malware traffic detection.
+- **The RL version is the asymmetric actor-critic.** The critic sees privileged information during training; the actor sees only observations.
+  - Baisero & Amato, "Unbiased Asymmetric Reinforcement Learning under Partial Observability" (NSF PAR 10329260; venue to verify): showed a common state-based critic variant is flawed and proposed an unbiased one.
+  - Ebi, Ernst, Böhm, Lambrechts, "Informed Asymmetric Actor-Critic" (ICML 2026, PMLR 306:27521–27549; arXiv 2509.26000): a critic conditioned on any state-dependent privileged signal gives unbiased policy gradients; well-chosen signals matched or beat full-state critics.
+  - Caution from the same paper: directly imitating an oracle expert can give suboptimal policies under partial observability.
+- **For us (suggestion):**
+  - Give PPO's critic the true label during training, keep the actor on the DS belief, and evaluate blind.
+  - Not found in cyber defense in a quick search; check in the database sweep.
+
+#### F. What this means for our 0.5
+- Compare it with the third group (about 0.7–0.8), not with the 99% papers.
+- Our 0.5 is a policy score (normalized return), while papers report detection scores. Also report perception-only detection at a fixed false-alarm rate (test T1, Section 151).
+- Rule 143.3 stands: the persistence version is a diagnostic and a training teacher, never a reported result.
+
+#### G. References
+- Arp et al.: https://arxiv.org/abs/2010.09470
+- Celik et al.: https://arxiv.org/abs/1603.09638
+- Ebi et al.: https://proceedings.mlr.press/v306/ebi26a.html (arXiv https://arxiv.org/abs/2509.26000)
+- Baisero & Amato: https://par.nsf.gov/biblio/10329260
+
+---
+
+### 153. Simulator checklist, feature ideas, windows and steps
+
+**Status:**
+- Sources:
+  - a blog analysing the official CICIoT2023 scripts (secondary; verify);
+  - IoTGeM main text read (Kostas, Just, Lones, arXiv 2401.01343; mainly the IoT-NID dataset, not CICIoT2023);
+  - the HERA re-extraction study (arXiv 2511.08345, snippet);
+  - Kitsune / N-BaIoT (UCI dataset page, slides; snippet).
+- Items marked (suggestion) are mine.
+
+#### A. Two findings that change the window design
+1. **CICIoT2023's CSV rows are not time windows.**
+   - A researcher who read the official extraction scripts reports that each CSV row summarises a fixed window of 10 or 100 packets depending on the attack, and that the scripts drop the timestamp from the CSV (https://otavioolsilva.github.io/posts/research-03).
+   - So real 5-second windows can't be rebuilt from the CSV.
+   - If window length depends on the attack, totals and counts partly encode the class.
+   - Verify this in the official scripts (C-D5).
+2. **Short packet windows generalized better than flow features.**
+   - IoTGeM: window-based features still detected ACK, SYN and UDP floods on a different dataset (F1 above 0.94 for at least one model), where CICFlowMeter flow features failed.
+   - Flow inter-arrival-time features overfit because they describe the network, not the attack.
+   - Exception: ARP spoofing, where flow timing features worked better.
+   - A separate study re-extracted CICIoT23, IoT-23 and Bot-IoT from their pcaps with one Argus-based tool (HERA, https://github.com/danielaapp/HERA) to get consistent features. Working from the pcaps gave more useful features than the original CSVs.
+   - 5G-NIDD's features also come from Argus (Section 151), so one Argus-based extraction for both datasets is the cheapest fix to try for the 5G failure (suggestion).
+
+#### B. Checklist for the simulator
+> Instructions: for every ID, answer DONE / NOT DONE / N/A with evidence (file and line, or the number). Never mark DONE without evidence. Do the C-D and C-S groups first: if one fails, later results can't be trusted.
+
+**C-D: Data**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-D1 | Which CICIoT2023 release/subset is used | Named in the log |
+| C-D2 | Exact duplicate rows | % reported; removed before splitting |
+| C-D3 | Rows with the same features but different labels | Count reported; removed |
+| C-D4 | Identifier fields: IPs, MACs, ports, checksums, IDs, timestamps, raw IAT | Listed as dropped |
+| C-D5 | How each CSV row was built (packet count or time; same for all attacks?) | Rule written down; if length differs by attack, replace totals with per-packet averages, or re-extract |
+| C-D6 | Shortcut test: a small model predicts the capture file from the features | Near chance after cleaning |
+| C-D7 | Label-shuffle test | Scores drop to chance |
+
+**C-S: Splits and leakage**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-S1 | Scaling, encoding, feature selection and oversampling are fitted after the split, on train only | Confirmed |
+| C-S2 | Split grouped by capture file/session, not by row | Grouping named |
+| C-S3 | Time splits have a gap between train and test | Gap ≥ window length + memory length |
+| C-S4 | Leave-one-family-out covers every family | One result row per family |
+| C-S5 | Held-out family absent from viewers, belief tuning, simulator and policy training | Confirmed for each part |
+| C-S6 | Thresholds, percentiles, trust weights and k tuned on known-family validation only | Confirmed |
+| C-S7 | Policy meets "unknown" only through a pseudo-unknown family (nested split) | Confirmed or N/A |
+
+**C-W: Windows and steps**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-W1 | Windows built from real timestamps (pcaps), not CSV row order | Source stated |
+| C-W2 | Window W and step Δ given in seconds; overlap stated | Logged |
+| C-W3 | Overlapping windows not fused as independent evidence | Method stated |
+| C-W4 | Memory k computed from a half-life in seconds | Formula and value logged |
+| C-W5 | Window label rule (share of attack packets) and attack onset times recorded | Logged |
+| C-W6 | Packet-count windows have a timeout | Value logged |
+| C-W7 | Window size chosen on a tuning family that is never tested | Family named |
+
+**C-B: Viewers and belief**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-B1 | Each viewer tested alone on held-out families: AUROC and detection at 1% false alarms | Table per viewer |
+| C-B2 | Calibration per viewer (ECE, reliability plot) | Reported |
+| C-B3 | Correlation between viewers on validation | Matrix reported |
+| C-B4 | Mass-conversion rules frozen before test runs | Date/commit logged |
+| C-B5 | Fusion compared with plain averaging and with the best single viewer | Reported |
+| C-B6 | K, Ω and m(U) logged per window | In logs |
+
+**C-P: Policy**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-P1 | Environment type: replay (actions don't change traffic) or closed loop | Stated |
+| C-P2 | γ = 0 run | If it scores the same as normal γ, the task is a bandit |
+| C-P3 | Baselines present: random, threshold rule on U/Ω/K, oracle (ceiling only) | All three |
+| C-P4 | Same tuning budget for every arm; grid-edge check | Budget logged |
+| C-P5 | Learning curves flatten | Plots saved |
+| C-P6 | Label-aware (privileged) information used only in the critic during training, if at all | Actor and evaluation stay blind |
+
+**C-E: Evaluation and reporting**
+| ID | Check | Pass rule |
+|---|---|---|
+| C-E1 | At least 5 seeds (20 where cheap); separate tuning and evaluation seeds | Logged |
+| C-E2 | Mean with 95% bootstrap confidence interval | Reported |
+| C-E3 | Per-family and worst-family results | Reported |
+| C-E4 | Detection at fixed false-alarm rate, macro-F1 on known classes, time-to-detect, false isolations per hour | Reported |
+| C-E5 | Label-aware ("persistence") vs deployable gap | Side by side; persistence never reported as the result |
+| C-E6 | Failed and unstable runs | Kept in the ledger |
+| C-E7 | Time per decision, memory and model size on Pi-class hardware | Measured |
+
+#### C. Feature ("pattern") ideas
+| Idea | What to compute | Why / source |
+|---|---|---|
+| Several time scales at once | Kitsune-style statistics per source MAC-IP, source IP, IP pair and socket, over five decaying windows of roughly 100 ms, 500 ms, 1.5 s, 10 s and 1 min (115 features in Kitsune/N-BaIoT) | Incremental statistics need constant memory (a sliding window needs memory that grows with its length) and were built to run on simple routers in real time, so they fit a hub (Kitsune, arXiv 1802.09089; UCI dataset 516) |
+| Short rolling windows | IoTGeM: packet size, timing, TCP window and payload statistics over the last 2, 6 or 9 packets between each source and destination; flags and ports over growing (expanding) windows | Generalized across datasets |
+| Behaviour ratios | SYN/ACK ratio, unique destination ports and IPs per source (fan-out), payload entropy | Describe the attack rather than the network (IoTGeM SHAP analysis) |
+| Per-device baselines | Each feature as a z-score against that device's own benign profile | N-BaIoT profiles each device with its own autoencoder |
+| Change features | Difference from the previous window | Catches attack onset (suggestion) |
+| Cross-session feature vote | Keep a feature only if it still helps when trained on one session and tested on another session and another dataset (Cohen's kappa above 0) | IoTGeM; removes shortcut features |
+| Timing as spread, not raw IAT | Spread of inter-packet gaps inside a window | IoTGeM: raw flow IAT overfit, but timing was what worked for ARP spoofing |
+
+Note: IoTGeM lists CIC IoT 2022 and IoT-NID as the only public datasets with real, multi-session IoT data. Useful for "new session" tests.
+
+#### D. Window and step ideas
+- **Rebuild windows from pcaps.** The CSV cannot give seconds.
+- **Use 2–3 scales at once** (e.g., 1 s, 5 s, 30 s) and feed all of them to the belief. Floods show up at 1 s, slow scans at 30 s (suggestion).
+- **Pick window sizes on a family that is never tested.**
+  - IoTGeM chose its rolling-window sizes using two MitM attacks excluded from every other experiment.
+  - It capped windows at 10 packets because many IoT devices send little traffic.
+- **Set memory in seconds:** k = 0.5^(Δ / half-life). With a 30 s half-life, k ≈ 0.89 at Δ = 5 s and k ≈ 0.95 at Δ = 2 s, so the memory stays the same for any step.
+- **Avoid overlap, or use decaying statistics.** Overlapping windows fused as separate evidence make the belief overconfident.
+- **Add a timeout to packet-count windows.** IoTGeM recommends one for real-time use.
+- **Decide every Δ, but allow an early decision** when the shortest scale spikes (suggestion).
+- **Add hysteresis:** a minimum time per action rung, and different thresholds to enter and leave a rung. This stops flapping.
+- **Sweep Δ ∈ {1, 2, 5, 10} s.** Plot time-to-contain against false isolations per hour and pick the bend in the curve.
+- **Report three evaluation levels like IoTGeM:** cross-validation, a new session, a new dataset. Their F1 fell at each step, showing cross-validation alone is overconfident.
+
+#### E. Reading result patterns (rules of thumb)
+| Pattern | Likely cause | Check |
+|---|---|---|
+| Big drop after de-duplication or file-grouped split | Earlier scores were leakage | C-D2, C-D6, C-S2 |
+| Known families high, unseen low | Viewers learned family-specific shortcuts | C-B1; add a binary attack head and a prototype-distance viewer |
+| Unseen caught, but many false alarms | Normality thresholds too tight, or too little benign variety | Per-device baselines; more benign data for percentiles |
+| Oracle high, deployable low | Perception is the bottleneck | C-B1, C-B2 |
+| Belief good, return still low | Policy or environment problem | C-P1, C-P2, C-P3 |
+| γ = 0 scores the same | No sequential effect (bandit) | C-P1 |
+| Results swing between seeds | Instability, or too few seeds | C-E1, C-P5 |
+| One family always fails | It looks like benign, or its labels are off | Inspect that family alone |
+| Fusion ties averaging | Viewers rarely conflict | Keep K and Ω as policy inputs only |
+| Shorter step makes things worse | Too little evidence per window | Longer memory, or multiple scales |
+| 5G collapses | Different feature exporter and space | Same extractor for both; calibrate on target benign traffic |
+
+#### F. Worth learning next
+1. How the official CICIoT2023 scripts build each row (confirm the 10/100-packet rule).
+2. Decaying incremental statistics (Kitsune's AfterImage).
+3. Conformal p-values and calibration (already planned).
+4. CUSUM-style change detection, for attack onset and slow attacks.
+5. Bootstrap confidence intervals.
+
+#### G. References
+- IoTGeM: https://arxiv.org/abs/2401.01343 (code: https://github.com/kahramankostas/IoTGeM)
+- HERA re-extraction study: https://arxiv.org/abs/2511.08345 (tool: https://github.com/danielaapp/HERA)
+- Kitsune: https://arxiv.org/abs/1802.09089
+- Kitsune dataset: https://archive.ics.uci.edu/dataset/516/kitsune+network+attack+dataset
+- CICIoT2023 scripts analysis (blog): https://otavioolsilva.github.io/posts/research-03
+- CICIoT2023 dataset page: https://www.unb.ca/cic/datasets/iotdataset-2023.html
+
+---
+
+### 154. Open items from this update
+1. Answer: do the current 5-second windows come from the pcaps or from grouping CSV rows?
+2. Verify the CICIoT2023 row rule (10/100 packets, timestamps dropped) in the official scripts.
+3. Run the data audit (T0; C-D1 to C-D7) before any new model run.
+4. Plan one Argus-based extraction (HERA or plain Argus) for the CICIoT2023 pcaps and 5G-NIDD; check feature coverage.
+5. Run the perception-only leave-one-family-out test (T1) before any RL.
+6. Decide the decision layer after T4: thresholds vs bandit vs DDQN; PPO only if it wins.
+7. Consider an asymmetric (privileged) critic arm; search for a cyber-defense precedent in the database sweep.
+8. Read in full: Zaro, OpenTriIDS, IoTGeM appendix (only the main text was read), Celik et al., Ebi et al., Baisero & Amato, Hammar & Stadler (arXiv 2106.07160).
+9. Verify all (verify) items in Sections 151–153, including which WAUJPAS URL is which paper.
+10. Build the arm/ID registry; the naming clashes keep growing.
+11. Carry forward all earlier open items.
