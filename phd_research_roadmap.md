@@ -9201,3 +9201,463 @@ Note: IoTGeM lists CIC IoT 2022 and IoT-NID as the only public datasets with rea
 9. Verify all (verify) items in Sections 151–153, including which WAUJPAS URL is which paper.
 10. Build the arm/ID registry; the naming clashes keep growing.
 11. Carry forward all earlier open items.
+
+
+## UPDATE: 4 December 2026 (new sections only; everything above is unchanged)
+
+**Notes on this update:**
+- Sections continue from 154.
+- Read levels: A = abstract or search snippet only (verify before citing); MEMORY = general knowledge, not checked; (suggestion) = my proposal, not a decision; (my calculation) = derived in the session, not taken from a source.
+- New ID prefixes, to avoid clashes: EX-1 to EX-10 (exchangeability weaknesses, Section 162), P2-CAL (the new Paper 2 lead, Section 156), T2c (a proposed contamination test, Section 166).
+- "Bridge A" and "Bridge B" are study sessions. They have nothing to do with the BRIDGE/TCH-Net benchmark.
+
+**Bottom line of the session:**
+1. Bridge A (conformal p-values) is studied, Steps 1 to 10 (Section 161).
+2. Paper 2 gets a new lead, P2-CAL: the fleet shares attack knowledge, each home keeps its own normal and its own calibration (Section 156). Candidate 1 becomes conditional.
+3. Section 151, lever 4 is corrected: "unknown" comes from the largest p, not the smallest (Section 158).
+4. The main open problem: refreshing a home's normal record safely when a zero-day may be hiding (Section 163). It is a research question for Paper 2.
+
+---
+
+### 155. Next-step review: what was left out, and the new study order
+
+**Question asked:** move to the federated part next, or is something left out?
+
+**Answer:** federated is the right next block, but not in the shape the roadmap had it. The 3 Dec findings (Sections 151 to 153) changed what Paper 2 would federate, and two pieces that Paper 1 now depends on had never been studied.
+
+| Item | Status before today | Verdict |
+|---|---|---|
+| Conformal p-values | Overview of prediction sets only (Section 44.6); ARCH-1/2 calibrates every viewer with them; T2 tests them | Studied today (Bridge A, Section 161) |
+| Threshold policy, optimal stopping, contextual bandits | Idea H since the first version, never studied; T4 compares them with DDQN and PPO | Next (Bridge B) |
+| MBRL mechanics (Dyna, compounding error) | Section 149 K, item 5 open | Parked until T4 says RL stays and the environment is closed loop |
+| Experiment design step by step (1 Dec, section M) | Mostly absorbed by Section 143 and the Section 153 checklist | Only bootstrap confidence intervals left; learn when T1 numbers arrive |
+| CUSUM, Kitsune AfterImage | Section 153 F | Learn when building features |
+| One-page MDP spec (Session 1, Steps 6 to 8) | Postponed | Blocked on one fact: does the simulator replay rows or change traffic after actions (open since 26 Nov) |
+
+**New order (decision; changes the 1 Dec order):** Bridge A (done today), then Bridge B (decision layer), then federated learning re-scoped (10 steps below), then MARL/CTDE. MBRL moves behind federated.
+
+**Federated session outline (10 steps; replaces the 8-step outline of 1 Dec):**
+1. Why federate and what it costs (recap of Update 14)
+2. FedAvg
+3. Kinds of non-IID data and Dirichlet splits
+4. FedProx
+5. Personalized federated learning (the 12/10 option A versus B made formal)
+6. Federating parts that are not neural networks: trees, prototypes, calibration
+7. Federating an RL policy (conditional on T4; needs a practice field in each home, Section 159)
+8. Cost measures: unit of stabilization time, bytes, cold-start hours
+9. Privacy and robustness (differential privacy, secure aggregation, tree leakage, Byzantine clients)
+10. Paper 2 framing and novelty map
+
+**Meanwhile on the simulator side:** T0, then T1, and the answer to the replay versus closed loop question. T1 and T4 decide whether Candidate 1 or P2-CAL leads Paper 2.
+
+---
+
+### 156. Paper 2 re-scope: problems with Candidate 1, and the new lead P2-CAL
+
+**Problems with Candidate 1** (MBRL reduces the federated non-IID stabilization penalty, benchmarked against FRL-IPS):
+1. **It needs an RL policy to federate.** If T4 makes tuned thresholds the policy, each home's policy is a few numbers. Federating them is a footnote, not a paper.
+2. **It needs action dynamics.** In row replay the task is a contextual bandit, so a world model has no action effects to learn. Section 150 H already estimates no MB advantage on held-out families.
+3. **Its general form is published.** FEMRL (IEEE TPDS 2023) reports much higher sample efficiency for a federated model-based learner than for federated model-free ones, with a monotonic improvement proof that covers non-IID clients. It was tested on continuous-control benchmarks, not security (A). The roadmap listed FEMRL only under "do not claim first federated MBRL"; it covers more of Candidate 1 than that.
+4. **The coach needs rewards, and a real home has none** (found later in the session). "Each home runs PPO locally" (13 Oct, Q9) therefore needs a practice field inside each home: a local simulator fitted to that home's normal traffic, with injected attacks whose labels are known.
+
+**Status:** Candidate 1 is conditional. It stays alive only if RL wins T4 in a closed-loop environment.
+
+**New lead, P2-CAL (suggestion): share what is common, keep what is personal.**
+
+| Part | Same in every home? | Where it is learned |
+|---|---|---|
+| What attacks look like (attack viewer, family prototypes, attack-family piles from lab data and confirmed incidents) | Mostly yes | Together, through federated learning |
+| What this home's normal looks like (normality viewer; MMPP normal rates) | No | At home |
+| The home's compare pile of clean normal windows, and the rulers built from it | No | At home, never shared |
+
+- **Why the split is natural:** every home has plenty of its own normal traffic but very few attacks. Normal is learned at home; attacks are learned together. Everyday picture: a bank learns fraud tricks from all its customers together, but judges "is this purchase unusual?" only against your own history.
+- **Federated learning never compares homes and never mixes viewers.** Each home trains on its own data; the server averages like with like (attack viewer with attack viewer).
+- **It answers two open items:** what exactly is federated (13 Oct Q12, item 3; Idea 14), and whether MMPP rates are shared or local (13 Oct Q12, item 4).
+- **Cold start:** a new home cannot borrow the fleet's compare pile, because that breaks exchangeability (EX-1). It runs in watch-only (shadow) mode until its own pile is big enough and spread over enough days and hours (links Idea 17).
+
+**Draft research questions:**
+1. With non-IID homes, does federated attack knowledge plus per-home calibration hold each home's false-alarm target with fewer local benign hours, and catch more held-out families, than local-only or centralized training? At what communication cost?
+2. Do per-home rulers beat one global ruler when homes differ?
+3. How can a home refresh its normal during legitimate change (holidays, new devices) without absorbing a hidden zero-day, and how much does the fleet help? (Section 163)
+
+**Small math core (my calculation):**
+- A split-conformal p-value cannot go below 1/(n+1). A home needs at least 99 normal windows to express a 1% false-alarm target (about 8 minutes at 5 s steps) and 999 for 0.1% (about 83 minutes). Correlated windows push both numbers higher. T7's "1 hour" guess is enough for 1% but too short for 0.1%.
+- One pile's real false-alarm rate wobbles around the target: with 99 windows, about 0.1% to 2.3%; with 999 windows, about 0.6% to 1.4% (Section 162).
+- A contaminated pile blinds the ruler to the contaminating attack: detection is about cutoff ÷ contaminated share (Section 163).
+
+**Not free novelty. Closest neighbors found (all A):**
+
+| Work | What it does | What it leaves for us |
+|---|---|---|
+| PROTEAN (ESORICS 2025) | Federated IDS under non-IID attack mixes; participants exchange per-attack-class prototypes | Prototype sharing is taken; no per-home calibration seen in the snippet |
+| FedP3E (arXiv 2507.07258) | Prototype exchange for non-IID IoT malware detection, cross-silo | Same |
+| Zero-X (arXiv 2407.02969) | Open-set recognition plus privacy-preserving federated learning for 0-day and N-day attacks in vehicular networks (already in Section 151 for its 5G-NIDD numbers) | Open-set federated zero-day detection exists; vehicles, not homes |
+| Talpini et al. (SCITEPRESS 2025, extended version 2026; verify) | Clients jointly train a calibration module for an IDS without sharing calibration data | Federated calibration of IDS exists |
+| CF-HFC (arXiv 2602.12557) | Calibrated federated IoT IDS with an adaptive conformal calibration step | Close; read in full |
+| Lu et al., FCP (ICML 2023) | Federated conformal prediction; client heterogeneity breaks exchangeability, so they use a weaker "partial exchangeability" | The core theory neighbor |
+| Plassier et al. (ICML 2023) | Federated conformal prediction under label shift, with privacy guarantees | Theory neighbor |
+| PRISM-FCP (IEEE TSP 2026 per the PDF header; verify) | Byzantine-resilient federated conformal prediction | Neighbor for Idea 8 |
+
+**Likely differentiator (to test, not to claim):** the evaluation. Held-out families at a fixed per-home false-alarm rate, cold-start hours, safe refresh under contamination, and the belief with graded responses on top.
+
+**Do not claim:** first federated conformal prediction; first prototype sharing for federated IDS; first open-set federated zero-day detection; first federated MBRL.
+
+**Proposal wording (suggestion):** Gap 3 ("what federation costs for a decision-making defender under non-IID traffic") becomes "what federation gains and costs for a calibrated open-set defender when homes differ".
+
+---
+
+### 157. Design constraint: Paper 1's perception layer must be federable
+
+Same logic as the protocol-segment constraint of Update 15: decide now, or Paper 2 forces a redo.
+- **Trees do not average like network weights.** Flower supports federated XGBoost through bagging or cyclic training (A). Tree-based federated learning has its own leakage: TimberStrike reconstructs other clients' training data from split values and decision paths, with a single client as the attacker (A).
+- **The neural alternative** is ARCH-3's prototype embedding, which Section 151 already calls the best route for Paper 2.
+- **One common feature extractor for all homes** (also needed for the 5G fix).
+- **Output sizes must match across homes** for anything that is averaged (N_max, Section 147.7).
+
+**Checkpoint before Paper 1's design freeze:**
+- [ ] Attack viewer type chosen together with its federated recipe (trees with bagging or cyclic training, or a prototype embedding)
+- [ ] One feature extractor for all homes and datasets
+- [ ] Normal-side parts (normality viewer, MMPP normal rates, compare piles) designed to stay local
+- [ ] Fixed output sizes for anything that will be averaged
+
+---
+
+### 158. Correction: "unknown" uses the largest p, not the smallest
+
+Section 151, lever 4, says mass(unknown) comes from the minimum p over known classes. Under the standard definition (high p = fits), that is backwards: every window fails most families, so its smallest p is almost always tiny.
+
+| Time, device | p Normal | p DDoS | p Mirai | p Recon | Families that accept (p above 1%) | Reading | Smallest-p rule says |
+|---|---|---|---|---|---|---|---|
+| 20:15 lock | 0.64 | 0.001 | 0.002 | 0.003 | Normal | normal | unknown (wrong) |
+| 02:13 camera | 0.001 | 0.46 | 0.002 | 0.004 | DDoS | DDoS | unknown (wrong) |
+| 04:05 camera | 0.002 | 0.31 | 0.22 | 0.003 | DDoS and Mirai | attack, family unclear | unknown (wrong) |
+| 03:40 plug | 0.003 | 0.001 | 0.006 | 0.008 | none | unknown | unknown (right by luck) |
+
+**Rule:** unknown ⇔ no family accepts ⇔ the conformal set is empty ⇔ the largest p is at or below the cutoff. Equivalent form: one p computed from the distance to the nearest prototype. Fix this before the simulator side implements lever 4.
+
+---
+
+### 159. Clarifications from the session: POMDP, belief, policy, PPO, and detection
+
+**One pipeline, not two models.**
+- **POMDP:** the rules of the problem (true state hidden; the hub sees only traffic). It is not a program; it says which pieces are needed.
+- **Belief:** the agent's running summary of the hidden truth, built every 5 s by DS from the viewers. A good belief sums up the history, which is why a policy can act on it alone.
+- **Policy:** the player. It reads the belief and picks the action. This is the decision-maker.
+- **PPO:** the coach. It trains the policy in practice and is absent live.
+- **G3 versus G2:** G3's policy reads our DS belief; G2 (recurrent PPO) builds its own hidden memory instead. Comparing them is the "price of readability" test, N4.
+- **Wording fix:** the POMDP does not send anything. The environment sends each window: the simulator in practice, the real home live.
+
+**Practice versus live** (the user's insight: "PPO coaches the policy, then goes home"):
+
+| | Practice (simulator) | Live (home) |
+|---|---|---|
+| Window comes from | the simulator | the real home |
+| Belief | updated every 5 s | updated every 5 s (tracking, not learning) |
+| Policy | learning habits | frozen |
+| Reward | yes, every step | none (nobody tells the hub whether it was right) |
+| PPO | collects a batch (for example 2,048 steps), then updates; repeats until the score stops rising | absent |
+
+- **Retraining is deliberate:** a new practice round offline, then the new policy runs in shadow mode (scores traffic, takes no action) and replaces the old one only if it is not worse. In Paper 2, the federated rounds are these retraining rounds.
+- **The same coach and player split holds for every decision-maker:**
+
+| Option | Coach (practice only) | Player (live) |
+|---|---|---|
+| PPO | PPO updates, with its critic | the policy network |
+| DDQN | training with replay memory | the Q-network (takes the highest score) |
+| Thresholds | a search for the best cut-off numbers (for example T-SPSA, Section 160) | the rule, for example "Unknown at or above 0.6 → rate-limit" |
+| Contextual bandit | training in practice | the frozen scoring rule (it cannot learn live: there is no reward at home) |
+
+**Consequences:**
+1. The asymmetric critic (Section 152 E) is legitimate: the critic lives only in practice, so it may see the true state there. The policy never sees it, and the critic is never used live.
+2. Federated RL in Paper 2 needs a practice field per home (Section 156, problem 4). P2-CAL needs only normal traffic, which every home has.
+
+**Detection versus belief: one belief, two readouts.**
+- Detection happens before the belief: each viewer is a small detector (the EDL viewer even has belief math inside it).
+- A label can be read after the belief, by taking its biggest part or by a rule fixed in advance. That is how belief-based detection papers produce their percentages; all the zero-day detection papers reviewed stop at a label.
+- The thesis reads the belief as an action and scores what the action achieved: the defense score (normalized return).
+- The RL defense papers in the roadmap (CyberWorld, Q-BIRD) report action scores, but against scripted attackers, not held-out families.
+
+Same belief, two readouts, different verdicts:
+
+| Moment (truth) | Belief | Read as a label | Read as an action |
+|---|---|---|---|
+| 03:40 plug, slow odd contacts (a new worm) | Unknown 0.45, Recon 0.25 | "Unknown": right | Rate-limit: right, the spread stops |
+| 04:05 camera flood (DDoS) | Mirai 0.35, DDoS 0.30, Unknown 0.20 | "Mirai": wrong family | Rate-limit: the right action anyway |
+| 06:00 firmware update (normal) | Normal 0.50, Unknown 0.30 | "Normal": right | Rate-limit: wrong, the update stalls |
+
+**"Belief alone" has three meanings:**
+1. **The raw numbers:** no score; a middle product.
+2. **The belief read as a label (no policy):** a detection percentage, the number to compare with papers. This is T1. The earlier offline DS run on CICIoT2023 (Section 63) looks like this kind of readout; how it was measured is still open (Section 66, item 2).
+3. **The belief plus a decision-maker:** the defense score, about 0.4 to 0.5 now.
+
+**Belief numbers are not starting values.** They are the final output of perception for one window. A detection percentage is counted over many windows against the answer key, like "70% chance of rain tomorrow" versus "this forecaster was right on 85% of days". A label cannot know more than the belief it came from. A higher detection percentage can always be bought with more false alarms (illustrative numbers):
+
+| Rule: call it Unknown if Unknown ≥ | Hidden-family windows caught | Normal windows wrongly flagged |
+|---|---|---|
+| 0.6 | 55% | 0.3% |
+| 0.4 | 70% | 1% |
+| 0.2 | 85% | 6% |
+
+Honest papers fix the false-alarm rate first, then report detection. Many published numbers look higher because of leaky tests (Section 152).
+
+**Reading the oracle gap:** with the true state the decision-maker scores 0.93; with the real belief, about 0.5. The loss happens in perception, and a belief cannot be better than its viewers. Detection alone is not stronger on new attacks either (Zaro, at 1% false alarms: RF 76%, XGBoost 40%, 1D-CNN 26%). The thesis therefore reports both: the detection percentage (T1) for comparison with papers, and the defense score to show what acting on the belief adds. The claim "acting on the belief beats acting on a plain label" is tested by G3 against G5 and A2.
+
+---
+
+### 160. Hammar and Stadler: RL that learns threshold policies (input for Bridge B and for the title)
+
+- "Intrusion Prevention Through Optimal Stopping" (IEEE TNSM 19(3), 2022; arXiv 2111.00289) (A): intrusion prevention as a multiple stopping problem in a POMDP; the optimal policies have threshold properties; T-SPSA, presented as a reinforcement learning algorithm, learns the thresholds through stochastic approximation.
+- The version reprinted in Hammar's thesis compilation (arXiv 2502.02541) describes the same work as stochastic approximation (A). Expect a committee to ask whether learned thresholds count as RL.
+- If tuned thresholds win T4, "reinforcement learning" can stay in the thesis title honestly through an RL-learned threshold policy. Raise this with the professor early: T4 decides whether Papers 2 and 3 have an RL policy at all.
+
+---
+
+### 161. Bridge A: conformal p-values, Steps 1 to 10 (study notes; read this when asked about conformal)
+
+**What p is.** A surprise score. It answers: if everything were normal, how often would I see something at least this strange? Close to 1 means common, relax. Close to 0 means rare under normal, suspicious. It measures surprise, not guilt: p = 0.01 does not mean "99% chance of attack". Turning surprise into "how likely is an attack, and which one" is the belief's job.
+- Example: a bank card normally used for $20 to $60 in daytime sees a $2,000 purchase abroad at 04:12. None of the last 500 normal purchases looked like this, so p is tiny and the card is blocked. On a frequent traveler's card, 40 of the last 500 looked like this, so p ≈ 0.08 and nothing is blocked. Same purchase, two p values, because each card is compared with its own owner's normal.
+
+**Step 1. The problem: scores have no shared meaning.** At 21:40 the viewers report a GRU residual of 3.1, a prototype distance of 9.2, a tree P(attack) of 0.62 (tree outputs are often badly calibrated) and an MMPP likelihood of 0.0003. Four units on four scales: they cannot be added, compared, or given one threshold. The same number also means different things in different homes, like a heart rate of 110 when jogging versus asleep. Recipe 1 (Section 60) already ranks a score against normal traffic with two percentiles and a straight ramp; conformal uses the exact rank instead and adds a promise about false alarms.
+
+**Step 2. A p-value is a rank.**
+1. Keep a compare pile of normal windows the viewer never trained on.
+2. Score each one (n scores).
+3. Score the new window.
+4. Count the stored scores at least as big as the new one (ties count against the new window).
+5. p = (count + 1) / (n + 1).
+
+Example with n = 9 stored residuals (0.8, 1.1, 1.3, 1.5, 1.9, 2.2, 2.6, 3.0, 4.1): a new score of 1.0 gives p = 9/10 = 0.9; 2.8 gives 3/10 = 0.3; 5.0 gives 1/10 = 0.1. The +1 gives the new window its own place in the line-up, so a few observations can never prove "impossible". **Floor:** the smallest possible p is 1/(n+1).
+
+**Step 3. The promise.** If tonight's window is normal and exchangeable with the pile, it is equally likely to land in any of the n + 1 places of the line-up. So "alarm when p ≤ α" fires on at most α of normal windows. With 99 stored windows, p ≤ 0.01 happens only in the top place: 1 of 100.
+- Any cutoff gives about its own rate. "At most", because p moves in steps of 1/(n+1): with 9 windows a 15% cutoff fires 10% of the time.
+- In the chat demo, false alarms settled near 1% (near 5% at a 5% cutoff). Switching on "new smart TV" (tonight's normal shifted away from the pile) pushed them to about 15%.
+- Practical note: at one window every 5 s, 1% is about 7 false alarms an hour per viewer. A single low p never isolates a device; the belief must build over several windows.
+
+**Step 4. Three piles that never mix.**
+
+| Pile | What it is for |
+|---|---|
+| Train | Building each viewer |
+| Compare | Turning scores into p-values |
+| Test | Grading the whole system, once, at the end |
+
+- Train and compare mixed: the viewer finds its own training windows extra ordinary, so the ruler becomes too strict and false alarms exceed the promise (for example 3% instead of 1%).
+- Test leaking anywhere: fake results. The hidden family must never appear in train or compare.
+- Rules: split by capture file or day, not by row (C-S2); remove duplicates before splitting (C-D2); tune everything on train and compare only (C-S1, C-S5, C-S6).
+- In a real home: train comes from the lab and the fleet; compare is the home's own clean normal; there is no test (no answer key), and shadow mode is the closest substitute.
+
+**Step 5. Exchangeable, in plain words.** Mix tonight's normal window into the pile and shuffle. If nobody could tell which window is new, they are exchangeable: same bag, same kind of normal, no window special because of when or where it was recorded. The only break we want is the attack itself, because that is what gets it flagged. Every other break is a weakness: see EX-1 to EX-10 (Section 162) and safe refresh (Section 163).
+
+**Step 6. One p per family, and "nobody accepts = unknown".** Run the ranking once per known family, each against that family's own pile: Normal against the home's normal windows; each attack family against its lab examples (homes have no labeled attacks). A family accepts the window when its p is above the cutoff. One family accepts: that family. Several accept: "attack, family unclear". None accepts: unknown, which means the largest p is below the cutoff (Section 158).
+- Bonus promise: a true member of a known family is called "unknown" only if its own family rejects it, which happens at most about α of the time. This holds only while home attacks look like lab attacks; if they do not, false "unknowns" rise (EX-1 on the attack side).
+
+**Step 7. From p-values to belief masses (suggestions, untested).**
+- **Set recipe:** the set of families that accept becomes the focal set and gets mass ρ (the viewer's trust); 1 − ρ goes to Ω. With ρ = 0.8: 02:13 gives {DDoS} 0.8; 04:05 gives {DDoS, Mirai} 0.8; 03:40 gives U 0.8; Ω 0.2 each time.
+- **Graded recipe:** read each family's p as its plausibility. Cella and Martin read the conformal output as the contour of a consonant plausibility function, the same object as a possibility measure (A). The usual way to make it consonant pushes the top value to 1 (A), which would erase "nobody fits". For us:
+  1. Rescale p' = min(1, p ÷ τ), with τ set on validation (for example 0.1), because a genuine member typically gets p around 0.5, not 1.
+  2. Sort the families by p'.
+  3. Nested masses: m({top}) = p'1 − p'2; m({top two}) = p'2 − p'3; and so on; m(all known) = p'K; m(U) = 1 − p'1 (in the spirit of TBM's mass on the empty set).
+  4. Discount by ρ.
+  - 02:13 camera: p' DDoS 1.0, Recon 0.04, Mirai 0.02, Normal 0.01, giving {DDoS} 0.96, {DDoS, Recon} 0.02, {DDoS, Recon, Mirai} 0.01, all known 0.01, U 0.
+  - 03:40 plug: p' Recon 0.08, Mirai 0.06, Normal 0.03, DDoS 0.01, giving {Recon} 0.02, {Recon, Mirai} 0.03, {Recon, Mirai, Normal} 0.02, all known 0.01, U 0.92.
+- Freeze the recipe before testing and run a sensitivity check (Section 48: the converter can decide the result).
+
+**Step 8. Several viewers at once.** Two problems:
+- More chances to cry wolf: three viewers each at 1% flag about 3% of normal windows between them, if they are independent.
+- Overlap: the GRU and the MMPP read the same traffic and learned from the same normal, so their agreement is partly an echo. Dempster's rule assumes independent witnesses and becomes overconfident; Yager or plain averaging are safer (Section 48).
+- **Default (suggestion): fuse first, then calibrate the fused output once** on the home's compare pile. The 1% promise then holds for the final decision directly, and the overlap between viewers is already inside the pile, so it is counted fairly. Example: at 21:40 three viewers each give p ≈ 0.02; alone none alarms, and fused it alarms only if such three-way agreement is rare among this home's normal windows. Freeze the fusion settings before calibrating.
+
+**Step 9. Per-home calibration: the link to federated learning (P2-CAL).** The fleet trains the shared attack knowledge; each home keeps its compare pile and therefore its own rulers for Normal and for the fused score. Lu et al. name client heterogeneity breaking exchangeability as the core obstacle for conformal methods in federated learning (A). New homes start in watch-only mode; refreshes follow Section 163, with the fleet helping to clean each home's waiting room.
+
+**Step 10. Limits, and what T2 checks.**
+- Conformal does not give detection (that is T1's job).
+- It does not promise 1% for every hour or every pile, only on average (EX-5, EX-7).
+- It is not safe when exchangeability breaks (new routines, drift, poisoning).
+- It gives no guarantee for attack families when home attacks differ from lab attacks.
+- T2 (Section 151): on held-out normal traffic, measured false alarms within ±1 point of the target (0% to 2% for a 1% target); tree probabilities well calibrated (ECE ≤ 0.05: "70% attack" is right about 70% of the time). If T2 fails, re-fit the rulers per site.
+- Additions (suggestion): report false alarms per home and per time band, for each viewer and for the fused score; add T2c (Section 166).
+
+---
+
+### 162. Exchangeability weaknesses EX-1 to EX-10: status
+
+| ID | How it breaks (example) | What goes wrong | Fix | Status |
+|---|---|---|---|---|
+| EX-1 | Wrong home's pile (the lab's pile, or Home A's, used for Home B) | False alarms too many or too few | Each home keeps its own pile | Solved by design |
+| EX-2 | Hidden family leaks into train or compare | Fake zero-day results | Section 161, Step 4 rules (C-S5) | Solved by design; needs a code check |
+| EX-3 | New device or routine (new TV, holiday schedule) | False alarms rise | Absorb only changes that come with a reason; one pile per device; safe refresh (Section 163) | Planned, untested |
+| EX-4 | Slow drift (firmware updates, usage growing over months) | False alarms creep up | Scheduled safe refresh; if alarms stay well above the target for days and none is ever confirmed, the pile is stale | Planned, untested |
+| EX-5 | Small pile (a new home) | Cannot reach 1%; one pile's real rate wobbles | Piles of 999 or more; shadow mode until ready | Planned, untested |
+| EX-6 | Back-to-back windows (one odd minute = 12 alarms in a row; a pile recorded in one evening) | Pile is smaller than it looks; alarms come in bursts | Spread the pile over many days and hours; count alarm episodes, not windows; never fuse overlapping windows as separate evidence (C-W3) | Partly planned |
+| EX-7 | Time of day (pile from the afternoon; nightly backups at 03:00) | 1% on average, but maybe 5% at night and 0.2% at noon | Separate piles per time band, or time of day as a viewer input | Open: decision needed |
+| EX-8 | Dirty "normal" in a dataset (5G-NIDD's suspected benign contamination) | Lab results lose power or mislead | Data audit T0 | Planned (T0) |
+| EX-9 | Zero-day during a refresh (the holiday camera worm) | Blind spot for that attack | Section 163 defenses | Open: research question |
+| EX-10 | Deliberate slow poisoning ("Boiling Frog") | The same blind spot, on purpose | Section 163 defenses, plus threat model S4 | Open: research question |
+
+**Wobble (EX-5; my calculation, verify):** given one pile of n windows, the real false-alarm rate of a split-conformal ruler follows a Beta distribution around the target. At a 1% target: n = 99 gives about 0.1% to 2.3% (10th to 90th percentile); n = 999 gives about 0.6% to 1.4%.
+
+**Time of day (EX-7):** "1% of all windows" can hide a quiet noon and a noisy 3 a.m. Per-band piles fix it but need about three times the data; time of day as a viewer input keeps one pile but changes the viewer. Decision needed.
+
+**Score:** 2 solved by design, 5 planned but untested, 3 open. The open ones (EX-7, EX-9, EX-10) are where P2-CAL can contribute.
+
+---
+
+### 163. Safe refresh when a zero-day may be hiding (the holiday case)
+
+**User's question:** a refresh is needed during legitimate change, but what if a zero-day starts during the refresh, for example on a holiday?
+- Known attacks are caught most of the time, not always: slow or rare ones slip, and Brute Force and Web are weak classes in CICIoT2023. The zero-day is the bigger hole because nothing can screen it out.
+
+**What goes wrong:** holiday week in Home B, with guests, five new phones and streaming until 2 a.m.; the pile must be refreshed or false alarms flood in. The same week a slow zero-day starts on the camera. The attack viewer has never seen it, and to the normality viewer it is "odd", but this week everything is odd. A blind refresh copies the camera's attack windows into the normal pile, and from then on the attack looks ordinary to the ruler. The attack has taught the system that it is normal.
+
+**How much it hurts (my derivation; assumes the attack looks weirder than every normal window):** if attack windows make up a share c of the pile and the cutoff is α, the attack's windows are flagged about α ÷ c of the time once c exceeds α. Pile of 1,000 windows, α = 1%:
+
+| Attack windows in the pile | Share of the pile | Attack windows still flagged |
+|---|---|---|
+| 10 | 1% | about 9 in 10 |
+| 50 | 5% | about 1 in 5 |
+| 200 | 20% | about 1 in 20 |
+
+**Rule of thumb:** keep any attack's share of the pile below the cutoff.
+
+**Literature (A):**
+- **Accidental contamination makes conformal detection quieter, not noisier.** Under realistic, non-adversarial contamination the false-alarm control stays conservative, but detection power drops. The proposed fix spends a small budget of human labels (about 50) on the most suspicious points of the reference set and removes only the confirmed outliers (Bashari, Sesia and Romano, arXiv 2502.04807).
+- **Deliberate poisoning of network anomaly detectors is old.** In ANTIDOTE (IMC 2009), moderate amounts of poisoned training traffic substantially raised an attacker's chance of evading detection later. The slow "Boiling Frog" version grows the poison over weeks so the poisoning itself goes unnoticed, and it works because the detector is retrained regularly, which is exactly what our refresh does.
+
+**Defenses, cheapest first (suggestions):**
+1. **Freeze:** no refresh while the belief is raised.
+2. **Absorb only changes that come with a reason:** a new device announces itself when it joins and gets its own pile; guests' phones too; a household "holiday mode" explains timing changes. An existing device that changes for no reason, like the camera suddenly contacting new peers, is never absorbed automatically.
+3. **Waiting room:** new windows wait (for example 3 days) before entering the pile, and anything flagged in the meantime is dropped. The fleet helps here: if Home C catches the same zero-day and the shared attack viewer learns it, Home B re-checks its waiting room with the updated viewer and throws the camera's windows out. The fleet's attack knowledge cleans each home's local normal.
+4. **Small, capped refresh:** replace only a small share of the pile per day, so a short attack can never reach the danger share. Price: slower adaptation and more false alarms during the change, absorbed by the belief's memory and the gentle rungs (rate-limits or alerts, not isolation).
+5. **Gold pile and a human check:** keep the original clean pile from setup. If the refreshed pile drifts far from it, ask the household ("new device or guests this week?"). This is the human-verification action of 27 Nov, and it matches Bashari et al.'s small label budget.
+
+**Honest limit:** from traffic alone, "new normal" and "new attack" look the same; both are unlike the old normal. The tie-breakers are outside the traffic: a reason (a device joined), time (wait and see), the fleet (another home saw it), or a person (ask).
+
+**Links:** P2-CAL research question 3; Idea 8 (poisoned updates); threat model S4 (adaptive attacker); human verification (27 Nov).
+
+---
+
+### 164. Reference answers for pending checks (not answered by the user in the session)
+
+1. **19 stored windows; the new window beats 18 and loses to 1:** p = (1 + 1) / 20 = 0.10.
+2. **50 stored windows, 1% cutoff:** the rule can never fire, because the smallest possible p is 1/51 ≈ 0.02. At least 99 windows are needed.
+3. **200 stored windows, 10 at least as high as tonight:** p = 11/201 ≈ 0.055; no alarm at 1%.
+4. **"p = 0.01 means a 99% chance of attack":** false. It means this is a 1 in 100 sight on normal traffic.
+5. **199 stored windows, alarm at p ≤ 0.05:** about 5% of normal windows (the top 10 of 200 places).
+6. **A viewer with random scores, a correct pile and a 1% cutoff:** it flags about 1% of normal windows and also only about 1% of attacks. Calibration makes numbers honest, not useful.
+7. **GRU trained on days 1 to 5, with days 4 and 5 reused as the compare pile:** false alarms come out above 1%, because the ruler is built from windows the viewer finds extra ordinary.
+8. **Pile recorded only on two weekday afternoons:** false alarms pile up at night, in the early morning and at weekends; EX-7, EX-6 and partly EX-3 apply.
+9. **999-window pile, 1% cutoff, 50 zero-day windows sneak in (share about 5%):** its windows are flagged about 1 in 5 times. First defense: the waiting room and the freeze rule; then clean with a fleet update, or a gold-pile drift check with a human.
+
+---
+
+### 165. Corrections to earlier notes
+
+1. **Section 151, lever 4:** "min p over known classes" is corrected to the largest p (Section 158).
+2. **Paper 2, Candidate 1:** now conditional (Section 156). FEMRL covers more than "first federated MBRL".
+3. **Study order of 1 Dec:** MBRL no longer comes before federated; it is parked until T4.
+4. **13 Oct, Q9 ("each home runs PPO locally"):** this needs a local practice field with labeled injected attacks; live homes have no rewards.
+5. **The first pipeline drawing in the chat** listed PPO as the decision-maker. Corrected: the policy decides; PPO only trains it.
+
+---
+
+### 166. Open items and next steps
+
+1. **Bridge B next:** threshold policies and optimal stopping (Hammar and Stadler), contextual bandits (LinUCB, Thompson sampling), and the practice and live split for each.
+2. Then the federated session, re-scoped (Section 155), then MARL/CTDE.
+3. Decide EX-7: per-band piles, or time of day as a viewer input.
+4. Choose the p-to-mass recipe (set or graded), freeze it before tests, and run the sensitivity check.
+5. Adopt "fuse, then calibrate once" as the default, or record why not.
+6. **Add T2c, a contamination stress test (suggestion):** inject 1%, 5% and 20% attack windows into the compare pile and check that detection of that attack drops roughly as α ÷ c predicts. It is cheap and it anchors the P2-CAL math.
+7. Extend T2 reporting: false alarms per home, per time band, per viewer, and for the fused score.
+8. **Database sweep for P2-CAL.** Queries: federated conformal intrusion detection; per-client or per-site calibration for IoT IDS; federated prototype open-set intrusion detection; contaminated calibration or reference set in anomaly detection; poisoning of network anomaly detectors during retraining.
+9. **Read in full:** Lu et al. 2023; Bashari et al.; Cella and Martin; PROTEAN; Zero-X; Talpini et al. (federated calibration); CF-HFC; FEMRL; ANTIDOTE; Hammar and Stadler 2022.
+10. **Raise with the professor:** thresholds versus PPO (T4), and the RL wording in the title (Section 160).
+11. Still open from 26 Nov: does the simulator replay rows or change traffic after actions?
+12. Build the arm and ID registry (now also EX-, P2-CAL and T2c).
+13. Carry forward all earlier open items (Sections 151 to 154 and before).
+
+---
+
+### 167. References (A = abstract or snippet level; verify before citing)
+
+**Federated learning, calibration and prototypes**
+- FEMRL: Wang, Hu, Mills, Min, Xia, Georgalas, "Federated Ensemble Model-based Reinforcement Learning in Edge Computing", IEEE TPDS 34(6), pp. 1848 to 1859, 2023: https://arxiv.org/abs/2109.05549
+- Lu, Yu, Karimireddy, Jordan, Raskar, "Federated Conformal Predictors for Distributed Uncertainty Quantification", ICML 2023, PMLR 202, pp. 22942 to 22964: https://proceedings.mlr.press/v202/lu23i.html
+- Plassier, Makni, Rubashevskii, Moulines, Panov, "Conformal Prediction for Federated Uncertainty Quantification Under Label Shift", ICML 2023: https://icml.cc/virtual/2023/poster/24101
+- Zero-X: Amara Korba, Boualouache, Ghamri-Doudane, arXiv 2407.02969: https://arxiv.org/abs/2407.02969
+- FedProto: Tan et al., AAAI 2022, 36(8), pp. 8432 to 8440: https://arxiv.org/abs/2105.00243
+- PROTEAN (ESORICS 2025): https://arxiv.org/abs/2507.05524
+- FedP3E: Darwish, Abdelsalam, Khorsandroo, Roy, arXiv 2507.07258: https://arxiv.org/abs/2507.07258
+- Talpini, Civiero, Sartori, Savi, federated calibration for ML-based IDS (SCITEPRESS 2025; extended version 2026; verify venue): https://scitepress.org/Papers/2025/133766/133766.pdf
+- CF-HFC: Izadi, Ahmadi, arXiv 2602.12557: https://arxiv.org/abs/2602.12557
+- PRISM-FCP: Lari, Arablouei, Werner, arXiv 2602.18396: https://arxiv.org/abs/2602.18396
+- Flower federated XGBoost (bagging and cyclic training): https://flower.ai/docs/examples/xgboost-comprehensive.html
+- TimberStrike, dataset reconstruction in federated tree-based systems, arXiv 2506.07605: https://arxiv.org/abs/2506.07605
+
+**Conformal theory and contamination**
+- Bashari, Sesia, Romano, "Robust Conformal Outlier Detection under Contaminated Reference Data", arXiv 2502.04807 (venue to verify): https://arxiv.org/abs/2502.04807
+- Cella and Martin, "Validity, consonant plausibility measures, and conformal prediction" (journal version to verify), arXiv 2001.09225: https://arxiv.org/abs/2001.09225
+- Caprio, Sale, Hüllermeier, "Conformal Prediction Regions are Imprecise Highest Density Regions" (consonance by setting the top value to 1), arXiv 2502.06331: https://arxiv.org/abs/2502.06331
+- Bates et al. 2023, conformal p-values for outlier testing (seen only as a citation in Bashari et al.; verify)
+- Angelopoulos and Bates, gentle introduction to conformal prediction, arXiv 2107.07511 (MEMORY; verify)
+
+**Poisoning of anomaly detectors**
+- Rubinstein et al., "ANTIDOTE: Understanding and Defending against Poisoning of Anomaly Detectors", IMC 2009, pp. 1 to 14, doi 10.1145/1639562.1639592
+- Rubinstein et al., "Stealthy Poisoning Attacks on PCA-based Anomaly Detectors" (Boiling Frog), 2009: https://www.cs.berkeley.edu/~tygar/papers/SML/Stealthy_poisoning.pdf
+
+**Decision layer**
+- Hammar and Stadler, "Intrusion Prevention Through Optimal Stopping", IEEE TNSM 19(3), pp. 2333 to 2348, 2022: https://ieeexplore.ieee.org/document/9779345 (arXiv 2111.00289)
+- Hammar, thesis compilation "Optimal Security Response to Network Intrusions in IT Systems", arXiv 2502.02541: https://arxiv.org/abs/2502.02541
+
+**Seen in searches, not read (possible neighbors)**
+- Prototype retrieval-augmented federated learning for robust intrusion detection, IEEE Transactions on Computers 2026, doi 10.1109/TC.2026.3688741
+- PerFedHypID, personalized federated hypernetworks for IDS, Scientific Reports 2025, doi 10.1038/s41598-025-11659-7
+- Dataset-centric evaluation of federated intrusion detection in IoT, Scientific Reports 2026, doi 10.1038/s41598-025-32567-w
+- Incremental federated learning for IoT intrusion detection under an evolving threat landscape, arXiv 2603.10776
+
+  168. WHERE WE ARE (read this first next time): the next session is Bridge B
+
+Done so far (study track):
+
+Belief methods (Bayesian, DS, SL, EDL, fuzzy, TBM, possibility theory): studied.
+RL up to PPO, and DQN/DDQN: studied.
+6G side study: done.
+Pitfalls SoK and field map (1 Dec), MBRL comparison design (Sections 149 and 150), main model infrastructure (Sections 151 to 153): read and recorded.
+Bridge A, conformal p-values: done on 4 Dec (Section 161), with the weakness audit (Section 162) and safe refresh (Section 163).
+
+Next session: Bridge B, the decision layer (how the belief becomes an action).
+
+Why now: T4 will compare tuned thresholds, a contextual bandit, DDQN and PPO on the same belief. Its answer decides whether Papers 2 and 3 have an RL policy at all (Section 160).
+Style: baby steps, plain words, real-time examples, one check question per step.
+Step	Topic	What it covers	What it unblocks
+1	The decision problem	From belief to action; the four costs (missed attack, false isolation, action cost, delay) in operational units; why a good decision is not the same as a correct label	Reward v2 and the T4 metrics
+2	The threshold policy	The simplest decision-maker, for example "Unknown at or above 0.6 → rate-limit; at or above 0.9 → isolate"; one threshold per rung; separate enter and leave thresholds plus a minimum time per rung, to stop flapping	The default arm of T4
+3	Optimal stopping	"Keep watching or act now": the cost of waiting against the cost of a false alarm; why the best rule is a threshold on the belief (Hammar and Stadler: single and multiple stopping); the assumptions behind that result	The theory that justifies thresholds to the committee
+4	Tuning thresholds honestly	Grid search, Bayesian optimization, stochastic approximation (the T-SPSA idea); tuning on known families and a pseudo-unknown family only (nested split, Section 151 lever 7); the same tuning budget as the RL arms; grid-edge check	Fair tuning rules for T4
+5	Is it RL?	Where a learned threshold policy sits between hand-written rules and RL; how to word it in the title and the proposal; the likely committee question (Section 160)	Wording for the professor meeting
+6	Contextual bandits	One decision at a time when actions do not change future traffic (row replay); the γ = 0 test (C-P2); LinUCB and Thompson sampling in plain words; why a bandit also needs rewards, so it is trained in practice and frozen live	The bandit arm of T4
+7	When real RL is needed	Delayed consequences, attack stages, adaptive attackers, memory; the environment ladder E0 to E5 (26 Nov, Section 130); why replay favors bandits while a closed loop may favor DDQN or PPO	Which environment level T4 must run on
+8	The T4 design	Arms on the same belief (tuned thresholds, cost-sensitive classifier, LinUCB, DDQN, PPO); seeds and confidence intervals; metrics (defense score, false isolations per hour, time to contain); pass rule: RL is kept only if it beats tuned thresholds outside the interval; what to report for each outcome	The T4 protocol for the simulator side
+9	Where thresholds meet the extensions	The unknown fallback of N1 as a threshold rule; the probe and human-verification actions (27 Nov, candidates 4 and 6) as extra rungs; timed blocks (N6)	Paper 1 extension choices
+10	Link to Paper 2	What each decision-maker means for federation: thresholds stay local per home; a bandit or RL policy would need a practice field per home; P2-CAL works with any of them	The opening of the federated session
+
+After Bridge B:
+
+Federated learning, re-scoped (10 steps, Section 155).
+MARL/CTDE (Paper 3).
+Parked: MBRL mechanics (until T4 says RL stays); bootstrap confidence intervals (when T1 numbers arrive); CUSUM and Kitsune AfterImage (when building features).
+
+Running in parallel on the simulator side:
+
+T0 data audit, then the T1 perception-only test.
+Answer the replay versus closed loop question (open since 26 Nov).
+Fix Section 151 lever 4 (Section 158) before implementing it.
+T2c contamination test (Section 166).
+
+Decisions waiting (can be taken during Bridge B or before):
+
+EX-7, time of day (Section 162).
+The p-to-mass recipe (Section 161, Step 7).
+"Fuse, then calibrate once" as the default (Section 161, Step 8).
+
+How to resume: share this md and say "continue with Bridge B, Step 1".
