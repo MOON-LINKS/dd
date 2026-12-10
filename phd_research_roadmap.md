@@ -9661,3 +9661,1005 @@ The p-to-mass recipe (Section 161, Step 7).
 "Fuse, then calibrate once" as the default (Section 161, Step 8).
 
 How to resume: share this md and say "continue with Bridge B, Step 1".
+
+
+# UPDATE: 10 December 2026 (new sections only; everything above is unchanged)
+
+**Notes on this update**
+- Sections continue from 168.
+- Sources:
+  - The 10 December meeting-prep session: questions and answers, a 12-question quiz, the study-plan discussion and a literature search.
+  - The 9 December handoff: TBM, possibility theory, the 9 belief methods, DQN, DDQN, PPO and 6G, plus the next-study plan.
+- Read levels:
+  - F = full text.
+  - A = abstract or snippet only (verify before citing).
+  - MEMORY = general knowledge, not checked.
+  - USER = reported by the user from the simulator, not verified in chat.
+- Tags:
+  - (decision) = agreed by the user.
+  - (suggestion) = my proposal.
+  - (hypothesis) = not tested.
+  - (my calculation) = derived in the session.
+- New ID prefixes (check against the arm registry before use):
+  - FR01 to FR12: fusion rules.
+  - B1 and B2: fusion baselines.
+  - VC: viewer-count study.
+  - M0 to M3: MDP comparison arms.
+  - DH1 to DH9: December hypotheses.
+  - Stage 0 to Stage 7: the study plan.
+- Rules for any assistant reading this file:
+  - No em dashes or en dashes.
+  - Plain words and short sentences.
+  - Worked numbers, and explain gaps one step at a time, showing how each value is derived.
+  - Mark hypotheses as hypotheses.
+  - No "first" claims without a database sweep.
+  - Verify every citation.
+
+**Bottom line of the session**
+1. Meeting prep is done. The weak spots the quiz found were re-explained (Section 170). Three spoken questions and five simulator facts are still open (Section 179).
+2. New result (USER): 9-state belief accuracy is **58% without the new-attack detector and 70% with it**, scored the same way. The likely mechanism: without a detector, nothing in the belief can put a hidden-family window on U (Section 170.3).
+3. The belief method list grows **from 9 to 13** (decision): PCR6, Murphy and Deng averaging, Denœux's bold rule, and the ER rule with MAKER. In experiments EDL stays a viewer and fuzzy logic a converter. That gives **12 fusion rules × (with U, without U) + 2 baselines = 26 fusion settings** (Section 171).
+4. Viewer candidates grow **from 34 to 44 models** (decision): evidential k-NN, evidential neural network, Extreme Value Machine, CLAD, RPM-Net, ECOD, COPOD, GMM, TabPFN, CatBoost (Section 172).
+5. The study is counted (Section 173).
+   - Brute force means hundreds of millions to billions of runs, and luck would pick the winner.
+   - The funnel needs about 2,100 viewer runs and about 29,600 cheap fusion evaluations before any RL.
+6. Decision: run Stages 0 to 3 first (data, viewers, belief sweep, viewer-count study), then RL. Build everything so it scales quickly and reliably to 5G-NIDD and other datasets (Section 174).
+7. Decision: run 5-viewer lineups on a subset to check whether the 5th viewer adds signal or noise. The viewer-count curve is a reportable finding (Section 175).
+8. Next topic after this plan: federated learning, re-scoped (Section 155).
+
+---
+
+## 169. Context for a new reader (state on 10 December)
+
+### 169.1 The system in one paragraph
+- Every 5 s a traffic window is built.
+- Several frozen viewers (small detectors, each with a role) score it.
+- Each score is calibrated (conformal p-values planned) and converted into masses.
+- One belief module fuses the masses into one belief.
+- A policy reads the belief, the window features and the last action. It picks one rung of a 4-rung ladder: wait, rate-limit, temporary block, isolate plus alert a human.
+- The reward charges costs for missed attack traffic, wrongly cut legitimate traffic and heavy actions.
+- PPO, DQN or DDQN train the policy in a simulator. At home only the frozen policy runs.
+- The belief is built outside the learner. The learner only reads it.
+
+### 169.2 Frame and belief block
+- **States:** Normal (N), the 7 CICIoT2023 families (DDoS, DoS, Recon, Web-based, Brute Force, Spoofing, Mirai) and U (an attack from a family never trained on).
+- **Belief block given to the policy:** masses on N, the 7 families, U, the abnormal group (7 families plus U), Ω and K. That is 12 numbers.
+- **Three symbols never to mix:**
+  - Ω = no evidence (a witness who was not there).
+  - K, or m(∅) in TBM = the viewers contradict each other.
+  - U = a real attack from an unseen family.
+  - Conflict or ignorance alone does not mean a zero-day. U carries that meaning.
+
+### 169.3 Numbers on record
+| Item | Value | Status |
+|---|---|---|
+| Best arm, latest run | PPO reading the fused belief, normalized return 0.28 | USER; normalization formula, seeds, arm list and fusion rule to confirm |
+| First run (static replay) | DDQN about 0.23, PPO about 0.12 | USER (Section 129) |
+| Earlier deployable runs | about 0.4 to 0.5 | USER |
+| Oracle ceiling | 0.93 (policy given the true state) | USER |
+| Belief accuracy, 9 states | 58% without the new-attack detector, 70% with it, scored the same way | USER, 10 Dec; per-group split still to run |
+| Possibility against TBM | possibility about 4% higher | USER; what it measures still to confirm |
+
+Diagnosis (unchanged): the loss is mainly in perception (the viewers and their conversion to masses), not in the learner.
+
+### 169.4 Viewer roles currently in the simulator
+- Normality: is the window normal?
+- Attack: which known family?
+- Hidden attack: the new-attack detector, read as "an attack the attack viewer cannot name" (confirm).
+
+Earlier viewer model names are outdated, so talk in roles.
+
+---
+
+## 170. Session record: questions and answers (meeting prep, 10 December)
+
+### 170.1 One belief, two readouts: "with detection" and "without detection"
+Detection already happens inside the belief, because each viewer is a small detector. The two readouts differ only in the last step:
+- **(a) Label readout ("with detection"):** take the top state, call the window Normal, DDoS or Unknown, and score it right or wrong. This gives a detection %, like the 58% and 70%.
+- **(b) Action readout ("without detection"):** the policy reads all 12 numbers and picks a rung, and you score what the action cost. This gives the normalized return, like the 0.28.
+
+Same belief, two verdicts:
+
+| Moment (truth) | Belief | Read as a label | Read as an action |
+|---|---|---|---|
+| 03:40 plug, new worm | U 0.45, Recon 0.25 | "Unknown": right | rate-limit: right |
+| 04:05 camera, DDoS | Mirai 0.35, DDoS 0.30, U 0.20 | "Mirai": wrong | rate-limit: right anyway |
+| 06:00 firmware update | Normal 0.50, U 0.30 | "Normal": right | rate-limit: wrong, the update stalls |
+
+(A worm is malware that spreads from device to device by itself; Mirai is the best-known IoT example.)
+
+**Why each readout is used:**
+- (a) is the only number you can compare with papers, and it tests perception on its own (T1).
+- (b) is what the thesis claims: when to act and how hard.
+- Report both.
+
+**Why almost all papers stop at detection:**
+1. Public datasets are labeled recordings. A label can be checked, but an action can't, because the recording never shows what a block would have changed. Scoring actions needs a closed-loop simulator.
+2. Accuracy, F1 and AUROC can be compared across papers. A normalized return depends on each paper's own reward and simulator.
+3. Habit of the field: detectors raise alarms, and a person or a rule responds.
+4. The papers that do score actions (CAGE entries, CyberWorld, Q-BIRD) test against scripted attackers, not held-out families.
+
+The thesis sits between these two groups.
+
+**Why papers' accuracy looks higher (biggest reason first):**
+1. **Different ruler.** 0.28 is not "28% correct". Even the oracle scores only 0.93 on it.
+2. **Easier question.** Many papers ask only "attack or not". A 2026 audit of the raw CICIoT2023 corpus counts 1,098,191 benign rows out of 46,776,700, about 2.35% (arXiv 2608.10349, A). So a model that always says "attack" already gets about 97.7% (my calculation).
+3. **Closed set.** OpenTriIDS reports 91.07% closed-set against 76.81% open-set macro-F1. An XGBoost study reports 0.9566 closed-world against 0.8194 on unseen families (A).
+4. **Leakage.** The same audit reports 54.8% of valid rows as exact duplicates, and IAT behaves as a shortcut feature. With leakage controlled, the best known-family macro-F1 was 0.733 (A). Arp et al. found data snooping in 57% of 30 top security ML papers (F).
+5. **No false-alarm budget.** At 1% false alarms on unseen families (cleaned CIC-IDS2017), Zaro measured Random Forest 76.2%, XGBoost 40.2% and 1D-CNN 25.8% (F).
+
+**Which papers count "DDoS called Mirai" as correct:**
+- Binary metrics and "unseen-family detection rate" count any attack flag as a hit. Zaro's 76% is this kind.
+- Open-set macro-F1 (OpenTriIDS) is strict, like our 9-state score.
+- Compare only with the strict kind.
+
+**Meeting line:** "Papers stop at a label, and most high numbers are binary, closed-set or leaky. Honest open-set studies sit around 0.7 to 0.8. We report the same label metric (detection at 1% false alarms on held-out families) plus a defense score that papers do not have."
+
+### 170.2 Doesn't the belief also "believe" a state? Yes: hard answer against soft answer
+- The belief's top state is exactly what the label reports. So the difference is not "detect against not detect". It is a hard answer (one state, confidence thrown away) against a soft answer (all numbers kept).
+- The top state is the best decision only if every mistake costs the same. In the reward they don't.
+
+**Worked example (illustrative costs).** The belief is Normal 0.60, U 0.40. Costs: wait during an attack 10, rate-limit on normal traffic 1, rate-limit during an attack 2, wait on normal traffic 0.
+- Wait: 0.6 × 0 + 0.4 × 10 = 4.0
+- Rate-limit: 0.6 × 1 + 0.4 × 2 = 1.4
+- The label says Normal (wait), but the belief says rate-limit.
+- Rate-limit wins once U passes 1/9, about 11% (from 10p > 1 + p).
+
+**What a label also loses:** it can't tell apart U (rate-limit), Ω (wait and watch) and K (investigate).
+
+**Link to theory:** Hammar and Stadler's optimal intrusion-prevention policies are thresholds on the belief. The costs set the threshold, not the 50% mark (A).
+
+**Suggested arm, G3-L (suggestion):** the same PPO, fed only the top state as a one-hot label. If the full belief beats G3-L, the soft part carries decision value. This is the same arm as M2 in Section 176.
+
+### 170.3 58% against 70%: the belief without and with the new-attack detector
+**Mechanism (my calculation).** Without a detector, nothing pushes U up:
+- The attack viewer has no U output.
+- The normality viewer can only say "not normal". That mass goes to the abnormal group, and the pignistic step shares it evenly, so U gets 1/8, the same as each family.
+- So a hidden-family window almost never has U on top.
+
+**One window whose true state is U** (conjunctive fusion, then the pignistic step):
+
+| | Viewers | Belief | Top state |
+|---|---|---|---|
+| Without detector | attack {DDoS} 0.6, Ω 0.4; normality {abnormal} 0.8, Ω 0.2 | DDoS 0.65, U 0.05 | DDoS: wrong |
+| With detector | the same two, plus detector {U} 0.7, Ω 0.3 | U 0.51, DDoS 0.34, m(∅) 0.42 | U: right |
+
+- **Without the detector:** DDoS = 0.60 + 0.32/8 + 0.08/9 = 0.649, and U = 0.04 + 0.009 = 0.049.
+- **With the detector:** the masses are ∅ 0.42, {DDoS} 0.18, {U} 0.28, abnormal 0.096, Ω 0.024. The pignistic step divides by 0.58, giving U 0.508 and DDoS 0.336.
+- Dempster, TBM and Yager all put U on top here.
+- The 0.42 conflict is itself the zero-day signature: the attack viewer is confidently wrong.
+
+**Scaled up:** take 100 test windows, 20 of them from the hidden family. If the detector moves 14 of them to U and wrongly pushes 2 other windows to U, accuracy goes from 58% to 70%.
+
+**The test mix decides the gain (my calculation):**
+- With 20% hidden windows: +14 minus 2 = +12 points.
+- With 5% hidden windows and the same 2.5% false-U rate: +3.5 minus 2.4, about +1 point.
+- So report accuracy per group (normal, known, hidden) plus the false-U rate, not one number.
+
+**Checks before showing 70%:**
+- Split by group for both versions. Expected: hidden goes up, known and normal go down slightly.
+- If the gain sits in known windows that used to be called Normal, the detector is catching misses, not unknowns.
+- The detector's thresholds must be set without the hidden family.
+- Both versions get the same tuning budget.
+
+**If "detection" is a rule applied after the belief** (for example "call U when U ≥ 0.3"), the gain means U comes out too small. Fix the calibration inside the belief.
+
+**Same effect in papers:** OpenTriIDS open-set macro-F1 goes from 52.72% (Random Forest baseline) to 76.81% with prototype rejection (A).
+
+**Meeting line:** "Without a new-attack detector, nothing in the belief can put a hidden-family window on U, so those windows are wrong by construction. Adding it lifted 9-state accuracy from 58% to 70%." Add "the gain comes from the hidden family" only after the per-group split.
+
+### 170.4 Why PPO needs more environment steps than DQN to settle
+1. **On-policy.** PPO learns only from data made by its current policy and drops each batch after a few epochs. DQN replays old windows with fresh targets. Rare windows matter most here. With 1 attack onset per 200 windows:
+   - A 2,048-step PPO batch holds about 10 onsets, uses them for 10 epochs, then drops them.
+   - A 100,000-window DQN memory holds about 500 onsets at any moment.
+2. **A built-in speed limit.** With clip 0.2, one update raises an action's probability to at most about 1.2 times its old value.
+   - Going from 0.25 (4 rungs, uniform) to 0.95 needs 0.25 × 1.2^n ≥ 0.95, which first holds at n = 8.
+   - So it takes at least 8 × 2,048 = 16,384 windows, about 23 simulated hours at 5 s. That is the best case.
+   - DQN's chosen action flips as soon as one score passes another.
+3. **Two networks learn together.** PPO's advantage comes from the critic, which is wrong early on, and every policy change moves the critic's target. DQN trains one network against a frozen copy of itself.
+4. **A noisier signal.** PPO's advantage adds up surprises over about 1 / (1 minus 0.99 × 0.95) ≈ 17 future windows. DQN's target uses one real cost plus its own estimate: less noise, more bias.
+5. **Exploration on purpose.** PPO's entropy bonus keeps choices random until the evidence is strong. DQN's ε falls on a fixed schedule (for example to 5% in the first 10% of training), then it acts greedily, so its curve flattens early. A flat curve is not the same as the best policy.
+6. **The first run was static replay.** Actions didn't change the next window, so the task was close to a contextual bandit. There, DQN's one-step target is nearly plain regression on the immediate cost.
+
+**Literature:** OpenAI's Spinning Up describes the same trade: the on-policy family that includes PPO gives up sample efficiency because it cannot reuse old data, and gets stability back, while off-policy Q-learning recycles old data well but can turn brittle for lack of guarantees (A). This is a tendency, not a law: one preprint in the roadmap (Alemayehu et al., not peer-reviewed) reports PPO converging faster on DDoS detection.
+
+**For the meeting:**
+- Plot return against environment steps and against wall-clock time.
+- Check that PPO's curve was flat before reading 0.28 or 0.12. If PPO was still rising when DDQN settled, part of the 0.23 against 0.12 gap may be budget (hypothesis).
+- Evaluate both deterministically.
+- If someone says "PPO is slow", the answer: "It needs more simulator windows, which are cheap for us. Where windows are scarce, such as a new home, DQN may win, and we test that case."
+
+**Two different epsilons:**
+
+| | PPO's ε | DQN's ε |
+|---|---|---|
+| Name | Clip range | Exploration rate |
+| Value | 0.2, fixed | 1.0 falling to about 0.05 |
+| Job | Caps how much one update can change the probabilities | Chance of picking a random rung |
+| Acts during | Learning | Choosing a rung |
+
+PPO explores by sampling its own probabilities plus the entropy bonus. DQN has no clip.
+
+### 170.5 Possibility theory, clarified
+- **Possibility π:** "how surprised would I be if this were the truth?" 1 means not surprised, 0 means impossible. At least one state is 1, and the numbers need not add to 1.
+- **Possibility of a claim = its best member.** For example, Π(some attack) is the largest of the DDoS, Scan and U values.
+- **Necessity (the name for "1 minus max over A-bar"):** N(A) = 1 minus the highest possibility outside A.
+
+**Worked example:** Normal 1.0, DDoS 0.7, Scan 0.2, U 0.1.
+- N(Normal) = 1 minus 0.7 = 0.3
+- N(some attack) = 1 minus 1.0 = 0
+- N(not U) = 1 minus 0.1 = 0.9
+
+**Why you need both numbers:**
+- Normal 1.0, DDoS 0.1, Scan 0.1, U 0.1 gives N(Normal) = 0.9: clearly normal.
+- Normal 1.0, DDoS 1.0, Scan 0.1, U 0.1 gives N(Normal) = 0: can't tell.
+- Possibility says 1.0 for Normal both times, so only necessity separates them. Act mildly when an attack is possible, hard only when it is necessary.
+
+**Support against possibility.** A quiz question was badly worded on this, so it is recorded here:
+- "30% support for DDoS" is written as DDoS 1.0 and every other state 0.7, so N(DDoS) = 0.3.
+- A possibility of 0.3 on DDoS means the opposite: evidence against DDoS.
+- A silent viewer gives 1.0 to every state (total ignorance), never 0. A 0 is a veto.
+
+**Window A and window B:**
+- Window A: one viewer gives 30% support to DDoS, the other is silent.
+- Window B: two viewers each give 30% support.
+- With the minimum, the other states stay at 0.7 in both windows, so N(DDoS) = 0.30 in both, and PPO can't tell them apart.
+- With the product, the other states become 0.7 in A and 0.49 in B, so the necessity is 0.30 and 0.51.
+
+**Possibility and RL:**
+- Possibility can't be the RL learner. PPO maximizes an average and samples actions by probability; possibility has no average, only max and min. Possibilistic MDPs and POMDPs are planning methods.
+- It can be the belief the policy reads, as an input.
+- Minimum against product is about the viewers, not RL. The minimum counts shared evidence once (for viewers that share data). The product lets independent agreement add up. Both are conjunctive.
+
+**Any viewer type can feed a possibility belief through a converter:**
+- **Probability output (tree or neural net).** Sort the states, then give each state its own probability plus all smaller ones (Dubois and Prade transformation; MEMORY, verify). Example: 0.80, 0.15, 0.05 becomes 1.0, 0.20, 0.05. Then N(DDoS) = 0.80, equal to P(DDoS), so nothing is invented.
+- **GRU normality viewer.** With a degree of "odd" d, set Normal to 1 minus d and every attack state to 1.0 (design choice). With d = 0.6, N(some attack) = 0.6.
+- **EDL bonus.** Discount with π' = max(π, u). With u = 0.6, N(DDoS) drops from 0.80 to 0.40.
+
+**POMDP wording:** in the textbook POMDP the belief is a Bayes probability. A TBM or possibility belief is a swap-in (Section 3.4, "evidential POMDP"). Say "the belief the policy reads", and don't claim POMDP optimality guarantees.
+
+### 170.6 Conjunctive, Dempster, TBM and the cautious rule, plainly
+- **Conjunctive = AND:** the truth must fit what every viewer says, so keep only what all of them allow.
+- **Disjunctive = OR:** at least one viewer is right.
+
+**In Dempster-Shafer, AND means overlapping the sets and multiplying the masses (the grid).** Example: viewer 1 says {N} 0.6, Ω 0.4; viewer 2 says {D} 0.5, Ω 0.5.
+- N with D: no overlap, 0.30 goes to the empty set (the conflict).
+- N with Ω: 0.30 goes to N.
+- Ω with D: 0.20 goes to D.
+- Ω with Ω: 0.20 stays on Ω.
+- TBM keeps this as it is: ∅ 0.30, N 0.30, D 0.20, Ω 0.20.
+- Dempster divides the rest by 0.70: N 0.43, D 0.29, Ω 0.29.
+
+**In possibility theory, AND means the minimum (or the product).** Example:
+- Viewer 1: N 1.0, D 0.7, S 0.2, U 0.1.
+- Viewer 2: N 0.4, D 1.0, S 0.3, U 0.2.
+- Minimum: N 0.4, D 0.7, S 0.2, U 0.1.
+- Conflict = 1 minus 0.7 = 0.3.
+
+**Cautious rule (Denœux 2008), for reliable viewers that may share evidence.** Keep the strongest support for each set instead of multiplying, then combine different sets as usual. With simple supports (each viewer supports one set and puts the rest on Ω):
+
+| Viewer 1 | Viewer 2 | Conjunctive | Cautious | How |
+|---|---|---|---|---|
+| {D} 0.3 | {D} 0.3 | {D} 0.51 | {D} 0.30 | conjunctive: 1 minus 0.7 × 0.7; cautious: larger of 0.3 and 0.3 |
+| {D} 0.3 | {D} 0.5 | {D} 0.65 | {D} 0.50 | conjunctive: 1 minus 0.7 × 0.5; cautious: larger of 0.3 and 0.5 |
+| {N} 0.9 | {D} 0.9 | ∅ 0.81 | ∅ 0.81 | different sets: nothing counted twice, same grid |
+
+- Condition: every viewer leaves some mass on Ω.
+- General viewers: apply the rule after the canonical decomposition.
+- Picture: two newspapers copying the same news agency.
+
+### 170.7 Does the normality viewer spoil the other viewers' belief?
+No, as long as each viewer speaks only about what it can judge.
+- The normality viewer says "not normal" (the abnormal group), never a family.
+- **When they agree:** normality {abnormal} 0.8, Ω 0.2 with attack {DDoS} 0.6, Ω 0.4 gives DDoS 0.48 + 0.12 = 0.60, abnormal 0.32, Ω 0.08, and conflict 0. Ω shrinks from 0.4 to 0.08, and the family answer is untouched.
+- **Harmless unusual traffic (a firmware update):** normality {abnormal} 0.8, Ω 0.2 with attack {Normal} 0.7, Ω 0.3 gives conflict 0.56, abnormal 0.24, Normal 0.14 and Ω 0.06. The conflict honestly says "odd, but no known attack". Answer gently.
+- **Turning its voice down:** if the drift referee lowers its trust to α = 0.5, the normality viewer becomes abnormal 0.4, Ω 0.6. The conflict drops to 0.28 and Normal rises to 0.42.
+- The viewer that is really unfit on zero-days is the attack viewer: it confidently names a wrong family.
+- Rule: every viewer speaks only at the level it can see, and gives Ω outside its competence.
+
+### 170.8 Where the belief lives
+- There is one belief module, outside PPO and DQN, and the same module serves every "with belief" arm.
+- The POMDP is the problem description and sends nothing. The belief module is the answer to its hidden-state requirement.
+- The belief sends numbers; the policy picks the action.
+
+**One 5 s step:**
+1. The environment sends a window.
+2. The viewers score it.
+3. The belief module fuses their outputs (skipped in no-belief arms).
+4. The 12 belief numbers, the window features and the last action form the policy input.
+5. The policy network outputs rung probabilities (PPO) or rung scores (DQN).
+6. The environment applies the action and sends the next window, plus the cost in training.
+7. PPO or DQN updates the policy weights. The viewers and the belief module stay frozen.
+
+**One belief model per agent:**
+- Compare belief models with separate runs that share the same viewers, reward and budget.
+- Don't feed two beliefs into one policy, because the policy would then fuse them itself.
+- Mixing rules inside one module (cautious inside a correlated group, conjunctive between groups) still counts as one belief.
+- The asymmetric critic (the true state given to the critic during training only) is not a second belief.
+
+**Recurrent memory:** the recurrent arms keep an LSTM memory inside the policy, which is a learned, unnamed summary. Comparing G2 with G3 tests which works better (the "price of readability" test, N4).
+
+**MLP:** the plainest neural network, built from layers of weighted sums with a ReLU bend.
+- In Stable-Baselines3, "MlpPolicy" means the actor and critic are MLPs, with two hidden layers of 64 by default (verify). "MlpLstmPolicy" adds an LSTM.
+- Example with inputs U 0.6 and K 0.2:
+  - Neuron 1: 2.0 × 0.6 + 1.0 × 0.2 minus 0.5 = 0.9.
+  - Neuron 2: 1.0 × 0.6 + 0.5 × 0.2 minus 0.9 = minus 0.2, which ReLU turns into 0.
+  - Output: 1.5 × 0.9 minus 0.3 = 1.05.
+
+### 170.9 The arm list (current)
+| Arm | Learner | Memory | Reads beyond window features and last action | Role |
+|---|---|---|---|---|
+| G1 | PPO | no | nothing | baseline ("pretend it is an MDP") |
+| G2 | RecurrentPPO (LSTM) | yes | nothing | memory instead of belief |
+| G3 | PPO | no | fused belief (12 numbers) | main arm (0.28) |
+| G4 | RecurrentPPO | yes | fused belief | belief plus memory |
+| G5 | PPO | no | raw viewer outputs stacked, no fusion | fusion control |
+| G6 | RecurrentPPO | yes | raw viewer outputs | completes the grid (suggestion) |
+| G7 | PPO | no | autoencoder latent of 12 unnamed numbers | structure against compression (optional, N5) |
+| D1, D2, D3 | DQN, Double DQN, recurrent DQN (optional) | | with and without belief | learner effect |
+| Random, Rule, Oracle | | | coin flip; thresholds on U, Ω, K; true state | floor, rival, ceiling |
+
+**What each comparison answers:**
+- G1 against G3: does the belief help?
+- G3 against G5: does fusion itself help?
+- G1 against G5: do the viewers help at all?
+- G1 against G2: does memory help without a belief?
+- G3 against G4: does memory add anything on top of the belief? (Hypothesis: little.)
+- G2 against G4: does the belief add anything on top of memory?
+- G5 against G6: does memory help on raw viewer outputs?
+- G3 against G7: does the named structure (U, Ω, K) matter, or just compression?
+- G3 against the D arms with belief: does the learner matter?
+- Best arm against Rule: does learning beat thresholds?
+- Best arm against Oracle: how big is the perception gap?
+
+There is no arm G8. The G1 to G10 in the 9 October gap survey are gaps, not arms (a naming clash; see the registry item).
+
+### 170.10 Quiz and weak spots
+- A 12-question quiz covered:
+  - TBM's ∅
+  - the same-message-twice 0.51
+  - Yager in a clash
+  - necessity
+  - the minimum rule and PPO (windows A and B)
+  - when to use the cautious rule
+  - why keep TBM
+  - the PPO clip on a bad action
+  - why PPO needs more steps
+  - Double DQN
+  - G3 against G5
+  - the expected-cost decision
+- Weak spots that came up and were re-explained:
+  - support against possibility values (silence = 1)
+  - the arithmetic of the cautious rule
+  - what "conjunctive" means
+  - PPO's ε against DQN's ε
+  - where the belief lives
+  - possibility as an input rather than the learner
+- Still open: answers to three spoken questions:
+  1. "Papers report 90% and more; why is your best result 0.28?"
+  2. "Why did the detector lift 58% to 70%, and is it real zero-day ability?"
+  3. "DDQN beat PPO first; why present PPO as best now?"
+
+---
+
+## 171. Belief methods: 9 + 4 = 13 (decision), and the fusion settings that actually run
+
+### 171.1 The 13 methods
+| # | Method | Layer | Conflict handling | Assumes | Order | Status |
+|---|---|---|---|---|---|---|
+| 1 | Bayesian, known states | belief language | none | independent sources | free | studied |
+| 2 | Bayesian with U | belief language | none | independent | free | studied |
+| 3 | Dempster | language and fusion | K divided away | independent | free | studied |
+| 4 | Yager | fusion | K moved to Ω | independent | pair by pair: order dependent; all at once: free | studied |
+| 5 | EDL | **viewer** | none | | | studied; runs as a viewer |
+| 6 | Subjective logic | belief language | none | independent (cumulative fusion) | free | studied |
+| 7 | Fuzzy | **converter** | none | | | studied; runs as a converter |
+| 8 | TBM | language and fusion | m(∅) kept | independent (conjunctive); toolbox also has cautious and disjunctive | free | studied |
+| 9 | Possibility | language and fusion | 1 minus the height | minimum: any dependence; product: independent | free | studied |
+| 10 | PCR6 (DSmT) | fusion | conflict handed back to the clashing sets | independent | not associative: fuse all at once | new |
+| 11 | Murphy and Deng averaging | fusion | average first, then combine | Deng weights each source by how much it agrees with the others | not associative | new |
+| 12 | Bold rule | fusion (disjunctive) | union, creates no conflict | overlapping and unreliable sources | free | new |
+| 13 | ER rule (with MAKER) | fusion | weights and reliabilities; built for strong conflict | independent (ER); MAKER measures dependence between pairs | verify | new |
+
+**What the four new methods are (A, verify before citing):**
+- **PCR6.** In the PCR family (Smarandache and Dezert, with PCR6 proposed by Martin and Osswald), conflicting mass is handed back out through adaptive averaging of the belief products instead of being discarded. The weak point: Martin and Osswald flag non-associativity as one of the main problems of PCR5 and PCR6, a real issue for dynamic fusion. A general PCR6 formula for two or more sources has been written out, so fuse all viewers in one step.
+- **Murphy and Deng averaging.** In Murphy's approach, the N viewers' masses are first averaged with equal weights, and that average is then fused with itself N minus 1 times. Deng's refinement replaces the equal weights with weights based on an evidence distance. Swapping two sources leaves Murphy's result unchanged, but the rule lacks associativity.
+- **Bold rule.** Denœux's 2008 paper pairs the cautious rule with a dual, the bold disjunctive rule, meant for sources that may overlap and may also be unreliable. Like the cautious rule, it is commutative, associative and idempotent.
+- **ER rule and MAKER.** Each piece of evidence gets its own weight and reliability in Yang and Xu's ER rule, which extends Dempster's rule to fully reliable evidence in strong or complete conflict. Their later MAKER framework also measures the interdependence between each pair of evidence sources explicitly, which fits the correlated-viewer problem.
+
+### 171.2 The 26 fusion settings (what actually runs)
+- FR01 Bayesian (product of calibrated probabilities; with U = method 2, without U = method 1)
+- FR02 Dempster
+- FR03 Yager, all viewers at once
+- FR04 TBM conjunctive (m(∅) kept and reported as K)
+- FR05 TBM cautious
+- FR06 Bold rule
+- FR07 Possibility minimum
+- FR08 Possibility product
+- FR09 Subjective logic (cumulative fusion)
+- FR10 PCR6, all viewers at once
+- FR11 Deng weighted averaging (Murphy's equal weights as a check)
+- FR12 ER rule (weights and reliabilities tuned on validation)
+
+Each rule runs with U and without U, giving 24 settings. Add **B1 plain probability averaging** and **B2 best single viewer**: 26 settings.
+
+**Shared rules for every setting:**
+- Same viewers and converters.
+- Equal tuning budget, with tuning on validation only.
+- K, Ω and m(U) logged per window, with K logged before any rule redistributes it.
+- Readouts:
+  - Pignistic for the Dempster-Shafer family.
+  - Necessity or possibility ranking for possibility.
+  - Projected probability for subjective logic.
+- In the "without U" frames, the unknown viewer's "none of the known" output has no state of its own. Map it to Ω, or to ∅ for TBM (open world), and document the choice per rule.
+
+**PCR6 on the clash (two sources; my calculation with the two-source PCR formula, verify):**
+- The 0.81 conflict from N against D is handed back in proportion.
+- N gets 0.9² × 0.9 / 1.8 = 0.405, and D gets 0.405.
+- Result: N 0.495, D 0.495, Ω 0.01.
+- For comparison: Dempster gives N 0.47, D 0.47, Ω 0.05 (it inflates Ω too), and TBM keeps ∅ 0.81.
+- PCR6 never turns conflict into Ω or U, so log K separately.
+
+### 171.3 Hypotheses
+- **DH1:** the class ranking differs little between rules (TBM ranks exactly like Dempster). The differences show in novelty AUROC, false alarms and conflict readouts.
+- **DH2:** idempotent rules (cautious, minimum, bold) win inside correlated viewer groups. Reinforcing rules (conjunctive, product) win across independent viewers.
+- **DH3:** PCR6 and Deng averaging look good on known families (they soften conflict), but weaken the conflict signal on held-out families unless K is logged before redistribution.
+- **DH4:** with U beats without U on held-out families and loses slightly on known families.
+
+Reminder from Section 151: Dempster-Shafer fusion did not beat plain averaging at low conflict in EviDS-UAV (A), so B1 must appear in every table.
+
+---
+
+## 172. Viewer candidates: 34 + 10 = 44 models (decision)
+
+### 172.1 Roles (from the 9 December plan)
+| Role | Question | Learns from | Speaks about |
+|---|---|---|---|
+| Normality | Is this window normal for this home? | benign only | {N} or "not N" |
+| Any attack | Is it an attack at all? | known families against benign | "not N" |
+| Family | Which known family? | known families | a family or a set of families |
+| Unknown (hidden attack) | Unlike every known family? | distances to known-family prototypes | {U} or the nearest family |
+| Timing | Bursts, beacons, slow drips? | benign timing | "not N" |
+| Sequence | Does this window follow from the last ones? | benign sequences | "not N" |
+| Relations | Fan-out, new peers, many-to-one? | benign baseline plus rules | groups such as {Recon} or {DoS, DDoS} |
+| Protocol rules | Broken protocol rules? | specifications | named families when a rule fires, else Ω |
+| Device profile | Is this device still itself? | per-device benign history | "not N" for that device |
+| Herd | Do same-type devices behave like this? | same-type devices | "not N" |
+| Drift referee | Is the change benign? | long benign history | lowers trust in normality; gives no mass |
+| Evidence amount | How much evidence did the viewer see? | counts (EDL style) | more Ω when evidence is thin |
+
+### 172.2 The original grid (34 models)
+| Models | Roles to test |
+|---|---|
+| LightGBM, XGBoost, Random Forest | any attack, family, unknown (distance on leaf embeddings), relations |
+| TabNet | any attack, family, unknown |
+| 1D-CNN | any attack, family, unknown, sequence |
+| LSTM, GRU | any attack, family, sequence residual, timing |
+| Transformer on flows | any attack, family, sequence |
+| Autoencoder, variational autoencoder | normality, unknown (reconstruction), sequence (LSTM autoencoder) |
+| Isolation Forest, LOF, Deep SVDD | normality, unknown |
+| One-Class SVM, KitNET | normality |
+| Prototype, Mahalanobis, kNN distance | unknown, on top of a family model's embeddings |
+| Energy score, OpenMax | unknown, on top of a neural family model |
+| Siamese or contrastive network | family, unknown |
+| EDL network | any attack, family, evidence amount |
+| HMM, MMPP, periodicity detector | timing |
+| Graph neural network (E-GraphSAGE type), fan-out rules | relations |
+| Zeek or Suricata style rules | protocol rules |
+| Device fingerprint model | device profile |
+| Drift detectors (ADWIN, KS test) | drift referee |
+| Traffic foundation models, LLM-based detectors, diffusion anomaly detectors | exploratory |
+
+### 172.3 New candidates (10)
+| Model | Roles | Why it is worth testing |
+|---|---|---|
+| Evidential k-NN (EK-NN) | family, unknown | outputs masses directly, so no converter |
+| Evidential neural network (ENN) | family, unknown | same, prototype-based |
+| Extreme Value Machine (EVM) | family, unknown | open-set; can add new classes incrementally |
+| CLAD | normality, unknown | learns "normal" with help from known attacks |
+| RPM-Net | family, unknown | open-set under class imbalance (preprint) |
+| ECOD | normality | no tuning knobs, fast |
+| COPOD | normality | no tuning knobs, fast |
+| GMM | normality | simple density model |
+| TabPFN | any attack, family | tabular foundation model (exploratory) |
+| CatBoost | any attack, family, unknown | tree model (from earlier notes, Table B) |
+
+**Evidence for the new candidates (A, verify before citing):**
+- **Evidential classifiers.** Denœux's evidential classifiers give their outputs in the form of Dempster-Shafer mass functions, and the evidential neural network treats an input's closeness to prototypes as evidence about its class. Their Ω is a natural "far from everything seen" signal.
+- **EVM.** An ICIS 2025 study applied the Extreme Value Machine to open-set IoT detection, using extreme value theory on tail distances to reject out-of-distribution traffic. Earlier work extended the EVM to identify new classes at query time, treating intrusion detection as open-set incremental learning, which fits the frame-upgrade cycle (Section 89).
+- **CLAD.** In CLAD (IEEE TNSM 2026), a contrastive model fits benign traffic as a von Mises-Fisher distribution in its embedding, trained on known malicious samples as well as benign ones. Its authors also report an open-set version with a large OpenAUC gain.
+- **RPM-Net.** RPM-Net, an April 2026 preprint, is a reciprocal-point MLP aimed at unknown threats under class imbalance, trained on known attack samples only.
+- **ECOD and COPOD.** ECOD flags outliers using empirical cumulative distribution functions, and a two-phase COPOD study describes its method as parameter-free and fast enough for real-time anomaly detection in industrial control systems.
+- **GMM.** MI2DAS (2026) puts a GMM in its first layer for normal against attack, ahead of open-set recognition and incremental learning.
+- **TabPFN.** A 2025 evaluation in Electronics found TabPFN consistent across all its intrusion datasets with no task-specific fitting. However, a 2026 study notes that TabPFN v2.5 works best below about 10,000 samples and subsamples larger sets. It is also heavy for a hub.
+
+### 172.4 Counts
+- 44 models in total. 42 of them give mass (ADWIN and the KS test are the drift referee).
+- **Core roles for Stage 1 (model-in-role viewers):**
+  - Normality, 11: autoencoder, VAE, Isolation Forest, LOF, Deep SVDD, One-Class SVM, KitNET, ECOD, COPOD, GMM, CLAD.
+  - Any attack, 11: LightGBM, XGBoost, Random Forest, CatBoost, TabNet, 1D-CNN, LSTM, GRU, Transformer, EDL, TabPFN.
+  - Family, 16: LightGBM, XGBoost, Random Forest, CatBoost, TabNet, 1D-CNN, LSTM, GRU, Transformer, Siamese or contrastive, EDL, TabPFN, EK-NN, ENN, EVM, RPM-Net.
+  - Unknown, 22: four tree leaf distances (LightGBM, XGBoost, Random Forest, CatBoost), TabNet, 1D-CNN, autoencoder, VAE, Isolation Forest, LOF, Deep SVDD, Prototype, Mahalanobis, kNN, Energy, OpenMax, Siamese or contrastive, EK-NN, ENN, EVM, RPM-Net, CLAD.
+  - Total: **60 viewers**.
+- The exploratory models (traffic foundation models, LLM detectors, diffusion detectors) stay out of Stage 1.
+- The other roles (timing, sequence, relations, protocol rules, device profile, herd) wait for lineups L2 to L6. They need windows rebuilt from pcaps, because CICIoT2023 CSV rows are not time windows and carry no timestamps (Section 153, reported; verify).
+- The unknown-role add-ons (Prototype, Mahalanobis, kNN, Energy, OpenMax) sit on a family model's embeddings, so record which backbone each one uses.
+
+### 172.5 Lineups (from the 9 December plan)
+| Lineup | Viewers | Idea | Datasets |
+|---|---|---|---|
+| L0 Baseline | normality, attack, hidden attack | today | CICIoT2023 |
+| L1 Split attack | normality, any attack, family, unknown | separate "is it an attack" from "which one" | CICIoT2023, Edge-IIoTset, TII-SSRC-23 |
+| L2 Different senses | family, timing, relations, protocol rules, normality | different data slices, less error overlap | CICIoT2023, Edge-IIoTset, TON_IoT; 5G-NIDD for portability |
+| L3 Device aware | device profile, herd, family, unknown | a compromised device stands out against its own past | CICIoT2023, CIC IoT 2022, CICIoMT2024; Deakin and NIMS benign |
+| L4 Stage aware | one detector per stage (recon, intrusion, control, impact), unknown | the ladder needs to know the stage | CICIoT2023 mapped, TON_IoT, Das and Nair |
+| L5 Shift aware | normality, family, unknown, drift referee | benign change against attack | Deakin, NIMS, CICIoT2023 with injected drift |
+| L6 Per protocol | IP/Wi-Fi, Zigbee, Z-Wave, BLE, MQTT viewers plus a cross-protocol referee | Paper 3 | BCCC-IoT-IDS-Zwave-2025, CIC IoT 2022, CICIoMT2024, SHARP |
+
+Stage 3 below covers L0-type lineups (3 roles) and L1-type lineups (4 roles). L2 to L6 come later.
+
+### 172.6 Hypotheses
+- **DH5:** prototype-style or EVM rejection on trees or embeddings beats benign-only detectors at 1% false alarms on held-out families. This is consistent with Zaro and OpenTriIDS.
+- **DH6:** evidential classifiers give better-calibrated masses than converted scores (no ramp needed), which may help TBM most.
+- **DH7:** TabPFN is competitive on family classification only with subsampling, and probably fails the hub-cost filter.
+
+---
+
+## 173. Counting the study (calculations)
+
+### 173.1 The formula discussed, and four corrections
+**Starting idea:** 18 belief settings × X(X minus 1)(X minus 2) for 3 viewers, or × X(X minus 1)(X minus 2)(X minus 3) for 4 viewers. Then × 2 (with and without detection), × the held-out family rotation.
+
+**Correction 1, order.** A lineup is a set: every rule gives the same answer in any order when all viewers are fused in one step. So divide by 3! = 6 for 3 viewers and by 4! = 24 for 4 viewers.
+
+**Correction 2, roles.** Pick one model per role. Two normality models with no family model can't fill the frame.
+
+**Correction 3, what the list contains.** EDL is a viewer and fuzzy logic is a converter. With today's additions there are 26 settings.
+
+**Correction 4, detection.** The detector is a viewer (the unknown role), so "with detection" and "without detection" are already different lineups. A readout rule applied after the belief costs nothing extra.
+
+### 173.2 The numbers (my calculation)
+| Lineups | X = 34 (before) | X = 44 (after) |
+|---|---|---|
+| 3 viewers, ordered | 34 × 33 × 32 = 35,904 | 44 × 43 × 42 = 79,464 |
+| 3 viewers, unordered | 35,904 ÷ 6 = 5,984 | 79,464 ÷ 6 = 13,244 |
+| 3 roles, one model each | 7 × 10 × 16 = 1,120 | 11 × 16 × 22 = 3,872 |
+| 4 viewers, ordered | × 31 = 1,113,024 | × 41 = 3,258,024 |
+| 4 viewers, unordered | ÷ 24 = 46,376 | ÷ 24 = 135,751 |
+| 4 roles, one model each | 1,120 × 9 = 10,080 | 3,872 × 11 = 42,592 |
+| Top 2 per role | 8 (3 roles), 16 (4 roles) | 8 and 16 |
+
+**Brute force with the original ordered formula** (× settings × 2 detection × 7 families × 5 seeds):
+- Before, 3 viewers: 35,904 × 18 = 646,272 settings, so **45,239,040 runs**.
+- Before, 4 viewers: 20,034,432 settings, so **1,402,410,240 runs**.
+- After, 3 viewers: 79,464 × 26 = 2,066,064 settings, so **144,624,480 runs**.
+- After, 4 viewers: 84,708,624 settings, so **5,929,603,680 runs**.
+
+### 173.3 Luck is the second problem
+- If many lineups are tested on the same folds, the best one looks better than it really is.
+- Suppose scores wobble by about 2 points (one standard deviation), and 5,000 lineups are truly equal. The best one still beats the average by about 7 points, because the expected maximum of 5,000 normal draws is about 3.4 standard deviations (my calculation; constant from MEMORY).
+- **Rules:**
+  - Choose on validation (an inner split; the held-out family is never used).
+  - Report on the test folds once.
+  - Fix the seeds in advance.
+  - Use bootstrap confidence intervals.
+  - Keep every variant in the ledger.
+
+### 173.4 The funnel (runs per stage, CICIoT2023)
+| Stage | What | Count | Cost |
+|---|---|---|---|
+| 0 | Data audit, windows, frozen nested splits | none | low |
+| 1 | 60 core-role viewers × 7 held-out families × 5 seeds | 2,100 viewer runs | mostly cheap |
+| 2 | Keep the top 2 per role (top 3 for the VC pool) | none | |
+| 3 | 24 lineups × 26 settings × 7 × 5 | 21,840 fusion evaluations | cheap (cached outputs) |
+| 3b | VC study (Section 175.2) | about 7,800 fusion evaluations | cheap |
+| 4 (later) | MDP arms M0 to M3 with PPO × 10 seeds × 7 | 280 RL runs | expensive |
+| 5 (later) | Top 5 settings × PPO, DQN, DDQN × 10 × 7, plus control arms (about 500) | about 1,550 RL runs | expensive |
+| 6 (later) | Ladder against a single block, final 2 settings × 10 × 7 | 280 RL runs | expensive |
+| 7 | Other datasets: kept viewers and final settings only | small | |
+
+**Totals before RL:** 2,100 viewer runs and about 29,600 fusion evaluations.
+
+**Totals for RL later:** about 2,100 runs.
+- Time one run of each kind first.
+- At 20 minutes per RL run, 2,100 runs take about 700 hours (29 days) on one machine. Run them in parallel, and screen with 5 seeds and 3 folds first if needed.
+
+**Stage 7 sizes for 5G-NIDD:**
+- 5G-NIDD has only floods, slow-rate DoS and scans, which map to DDoS, DoS and Recon. That gives 3 folds.
+- About 120 viewer runs and 780 fusion evaluations.
+- Later, about 120 RL runs for each variant (retrain on 5G-NIDD, and transfer from CICIoT2023).
+
+---
+
+## 174. The study plan (decision: Stages 0 to 3 first, then RL)
+
+### Stage 0: data, windows and splits (T0)
+- **Audit CICIoT2023 (C-D1 to C-D7):**
+  - Which release is used.
+  - Duplicates (54.8% exact duplicates reported in the raw rows).
+  - Label conflicts.
+  - Drop IAT, timestamps and IDs.
+  - Test whether a model can predict the capture file from the features.
+- **Windows:** decide between pcaps (real 5 s windows) and CSV rows (packet-count windows, no timestamps), and record the choice (C-W1). Timing and relations viewers need pcaps.
+- **Splits:**
+  - Group by capture file.
+  - Leave one family out: 7 folds.
+  - Inside each fold, use an inner validation family as a pseudo-unknown for tuning (nested).
+  - Freeze the splits and store their hashes.
+- **Calibration piles** stay separate from training (Section 161).
+- **Diagnostics on the current setup before changing anything:**
+  - Best single viewer against "any viewer right".
+  - Oracle swap per role (label-aware reference only).
+  - Error overlap between viewers.
+  - Decision-level accuracy.
+  - The per-group split of the 58% and 70%.
+
+### Stage 1: viewer screening
+- Run each of the 60 core-role viewers alone, on every fold, with 5 seeds.
+- **Metrics per cell:**
+  - Role metric:
+    - unknown and normality: detection at 1% false alarms on the held-out family
+    - family: macro-F1
+    - any attack: AUROC
+  - Calibration: ECE after conformal calibration.
+  - Cost: training time, latency per 5 s window, memory, whether it runs on a hub.
+  - Error overlap with every other viewer.
+- **Order:** cheap models first, heavy ones next (TabNet, Transformer, EDL, Siamese, CLAD, RPM-Net, TabPFN).
+- Leave-two-families-out pairs and the train-on-one 7 × 7 matrix are run for the finalists only.
+
+### Stage 2: pick
+For each role:
+1. Rank by the role metric.
+2. Drop models that can't run within one 5 s window on a hub.
+3. Prefer the least error overlap.
+4. Keep the winner and runner-up, plus a third for the VC pool.
+
+### Stage 3: belief sweep
+- 8 three-role lineups (normality, family, unknown) and 16 four-role lineups (plus any attack), each × 26 settings.
+- **Report per setting:**
+  - 9-state accuracy
+  - decision-level accuracy (normal, known attack, unknown)
+  - per-group accuracy (normal, known, hidden) and the false-U rate
+  - novelty AUROC of U
+  - detection at 1% false alarms
+  - calibration
+  - conflict readout
+  - cost
+- Choose the top 3 to 5 settings on validation folds, then test once.
+
+### Stage 3b: viewer-count study (VC)
+See Section 175.2.
+
+### Decision point (after Stage 3)
+Write up the results, check DH1 to DH8, and choose what goes to RL.
+
+### Stages 4 to 7 (later)
+- **Stage 4:** MDP comparison (Section 176).
+- **Stage 5:** RL arms on the chosen settings (G and D arms, plus baselines).
+- **Stage 6:** graded actions (ladder against a single block, plus a cost sweep).
+- **Stage 7:** other datasets.
+  - 5G-NIDD first, then Edge-IIoTset, TII-SSRC-23 and TON_IoT as cross-dataset tests.
+  - Retrain on the target, and also transfer from CICIoT2023 with a documented feature mapping.
+  - The question is whether the ranking survives.
+  - Build one common extractor (Argus or HERA) first.
+
+### Schedule (two weeks, adapted)
+| Days | Work |
+|---|---|
+| 1 to 2 | Stage 0 |
+| 3 to 6 | Stage 1, cheap viewers |
+| 7 to 9 | Stage 1, heavy viewers |
+| 10 | Stage 2: rotation summary, error-overlap matrix, picks |
+| 11 to 12 | Stages 3 and 3b |
+| 13 to 14 | Write-up and decision point; prepare the Stage 7 adapters |
+
+### Pass rules (write the numbers down before running)
+- A rule beats plain averaging only if its advantage holds outside the 95% bootstrap interval (Section 151, T3).
+- "With U" is kept over "without U" only if novelty AUROC rises by at least a set margin and known macro-F1 drops by no more than a set tolerance (Section 63).
+- A viewer stays in a lineup only if removing it costs more than the seed noise.
+- A 5th viewer is kept only if the lower confidence bound of its gain is above 0.
+- Thresholds are fixed on validation. Nothing is tuned on the held-out family.
+
+### Roadmap worth taking (suggestion)
+- Order: perception first, then fusion, then RL, because the oracle gap says perception is where the loss is.
+- Story: "In IoT defense, perception matters more than the learner, and an evidential belief with an explicit unknown state closes more of the oracle gap than plain features or stacked viewers" (Section 132, candidates 1 to 3).
+- Contribution candidates this plan can produce (check novelty first):
+  - the viewer-count curve
+  - the fusion-rule comparison under correlated viewers, with and without U
+  - the detector mechanism with per-group and test-mix reporting
+  - the label-against-action comparison (MDP arms)
+
+---
+
+## 175. Why 3 or 4 viewers, and the viewer-count study as a finding
+
+### 175.1 The answer for the committee
+- **Three questions, so 3 viewers at minimum:** is it normal? which known family? none of the known ones? Without the third viewer, U can't be reached (the 58% case).
+- **A 4th viewer must add new information.** For example: "is it an attack at all?" (Zaro's binary Random Forest caught 76.2% of unseen families at 1% false alarms, F), or a different sense such as timing.
+- **More is not automatically better:**
+  - Zhou and colleagues showed that, in some cases, ensembling a selected subset of networks beats ensembling all of them (published in Artificial Intelligence, 2002).
+  - A 2025 study of ensemble size describes the usual pattern: accuracy tends to rise with more classifiers, while very large ensembles waste compute and give diminishing returns.
+  - Correlated viewers double count.
+  - TBM's conflict can only grow as viewers are added.
+  - False alarms add up: three independent viewers at 1% each flag about 3% of normal windows.
+  - Hub compute rises with every viewer.
+
+### 175.2 The VC study (decision: 5-viewer lineups on a subset)
+- **Pool:** the top 3 per core role (12 viewers), plus the best timing viewer if windows come from pcaps.
+- **Forward selection on validation:**
+  1. Start with the best single viewer.
+  2. Add the viewer that raises the held-out score most.
+  3. Repeat up to 6 viewers, using the top 3 fusion settings only.
+  4. That is 12 + 11 + 10 + 9 + 8 + 7 = 57 lineups per setting, so 171 × 35 = 5,985 evaluations.
+- **5th-viewer check on test:** the best 4-viewer lineup plus each of the 8 remaining pool viewers, × 3 settings, giving 24 × 35 = 840 evaluations.
+- **Leave-one-viewer-out:** on the final 4- and 5-viewer lineups, (4 + 5) × 3 × 35 = 945 evaluations.
+- **Plot:** score against number of viewers, with confidence bands, for TBM and possibility side by side. This doubles as the scaling test for keeping TBM ("test, don't assert").
+- **How to read it:**
+  - If the curve flattens after 3 or 4 viewers and the 5th adds less than the noise, the lineup size is justified by evidence.
+  - If the 5th helps only when it is a different sense, that is a finding about diversity, not size.
+- **Contribution wording (hypothesis; check novelty with a database sweep, never "first"):** "how many evidential viewers a zero-day IoT belief needs, and whether TBM and possibility theory scale differently".
+- **DH8:** the curve flattens at 3 to 4 viewers, and possibility degrades faster than TBM as viewers speak about different groups (its nested-evidence limit).
+
+---
+
+## 176. MDP against POMDP for new attacks
+- **M0, Oracle MDP:** the true state. Ceiling (0.93), not deployable.
+- **M1, Window MDP:** the window features treated as the state (= G1).
+- **M2, Label MDP:** the detector's top label treated as the state, as a one-hot (certainty equivalence; = G3-L).
+- **M3, Belief:** the fused belief (= G3).
+- All four share the same environment, reward, ladder and budget, with 10 seeds × 7 folds.
+- **Ruling out luck:** use 95% bootstrap intervals. A difference counts only if it holds outside the intervals and on most held-out families. Write the pass rule before running.
+- **Cost:** training time, decision time per 5 s window on Pi-class hardware, and memory.
+- **DH9:** M1 and M2 come close to M3 on known families and fall behind on held-out families. M2 falls furthest behind where mistake costs are most unequal.
+
+---
+
+## 177. Code preferences (for the simulator side: Claude Code or any assistant)
+
+**Libraries (verify versions and which models each package includes):**
+- Python, NumPy, pandas or Polars, scikit-learn.
+- LightGBM, XGBoost, CatBoost.
+- PyOD (Isolation Forest, LOF, One-Class SVM, ECOD, COPOD, Deep SVDD, autoencoders, GMM).
+- PyTorch (EDL, GRU, CNN, Transformer, CLAD, RPM-Net).
+- pytorch-ood (Energy, Mahalanobis, kNN scores).
+- The TabPFN package.
+- An EVM implementation (find and verify one).
+- EK-NN and ENN: Denœux's evclass is in R, so port or reimplement them.
+- RL later: Stable-Baselines3 and sb3-contrib (RecurrentPPO, MaskablePPO).
+- Federated later: Flower.
+
+**Layout (suggestion):**
+```
+project/
+  configs/        one YAML per experiment: dataset, fold, viewers, fusion, seeds
+  data_adapters/  one adapter per dataset: load, clean, window, label map to the 9-state frame
+  splits/         frozen fold files and their hashes
+  viewers/        one module per model; common interface fit / score / to_mass
+  converters/     score -> conformal p-value -> mass (and -> possibility)
+  fusion/         one function per rule FR01 to FR12, B1, B2
+  cache/          saved viewer outputs per (viewer, fold, seed)
+  eval/           metrics, bootstrap intervals, plots
+  ledger/         results table, change log, failed runs
+  tests/          unit tests that reproduce every worked example in this md
+```
+
+**Rules:**
+- **Cache once.** Save viewer outputs per (viewer, fold, seed) as Parquet or NPZ (raw score, p-value, masses). Fusion runs never retrain viewers.
+- **Frame as bitmasks.** 9 states are 9 bits: Ω = 511, the abnormal group = 510, ∅ = 0.
+- **Determinism.** Fix a seed per run, keep tuning seeds separate from evaluation seeds, and log library versions.
+- **Ledger.** One row per (stage, lineup, setting, fold, seed) with every metric. Keep failed and unstable runs.
+- **Leakage guard.** The deployable path never reads labels. The label-aware reference lives in a separate module (Section 143.3).
+- **Scaling (decision: fast and reliable):**
+  - A new dataset needs only one adapter, one label map and one feature-mapping file. Nothing else changes.
+  - Use only fields every dataset has (timestamps, addresses, ports, sizes, flags), with one extractor for all datasets (Argus or HERA).
+- **Hub cost.** Measure decision time per 5 s window and memory on a Pi-class device for every kept viewer and setting.
+- **Unit tests first.** Every rule must reproduce the hand-worked numbers in this file before any real run.
+
+**Fusion core and unit tests (reference sketch; extend with cautious, bold, PCR6, Deng averaging, ER rule and subjective logic):**
+```python
+from collections import defaultdict
+
+STATES = ["N", "DDoS", "DoS", "Recon", "Web", "BruteForce", "Spoofing", "Mirai", "U"]
+BIT = {s: 1 << i for i, s in enumerate(STATES)}
+OMEGA = (1 << len(STATES)) - 1        # 511: "I don't know"
+ABNORMAL = OMEGA & ~BIT["N"]          # 510: every attack state plus U
+EMPTY = 0
+
+def conjunctive(*masses):
+    """TBM conjunctive rule: overlap the sets, multiply the masses, keep m(empty)."""
+    out = {OMEGA: 1.0}
+    for m in masses:
+        nxt = defaultdict(float)
+        for a, x in out.items():
+            for b, y in m.items():
+                nxt[a & b] += x * y
+        out = dict(nxt)
+    return out
+
+def dempster(*masses):
+    m = conjunctive(*masses)
+    k = m.pop(EMPTY, 0.0)             # guard against k == 1 (total conflict) in real code
+    return {a: v / (1.0 - k) for a, v in m.items()}, k
+
+def yager_all_at_once(*masses):
+    m = conjunctive(*masses)
+    k = m.pop(EMPTY, 0.0)
+    m[OMEGA] = m.get(OMEGA, 0.0) + k
+    return m, k
+
+def discount(m, alpha):
+    out = {a: alpha * v for a, v in m.items() if a != OMEGA}
+    out[OMEGA] = 1.0 - alpha + alpha * m.get(OMEGA, 0.0)
+    return out
+
+def pignistic(m):
+    k = m.get(EMPTY, 0.0)
+    bet = dict.fromkeys(STATES, 0.0)
+    for a, v in m.items():
+        if a == EMPTY:
+            continue
+        members = [s for s in STATES if a & BIT[s]]
+        for s in members:
+            bet[s] += v / len(members) / (1.0 - k)
+    return bet
+
+def possibility_min(*pis):
+    return {s: min(p[s] for p in pis) for s in STATES}
+
+def possibility_product(*pis):
+    out = dict.fromkeys(STATES, 1.0)
+    for p in pis:
+        for s in STATES:
+            out[s] *= p[s]
+    return out
+
+def necessity(pi, claim):
+    return 1.0 - max((pi[s] for s in STATES if s not in claim), default=0.0)
+
+# ---- unit tests from this md ----
+D, N, U = BIT["DDoS"], BIT["N"], BIT["U"]
+m = {D: 0.3, OMEGA: 0.7}
+assert abs(conjunctive(m, m)[D] - 0.51) < 1e-9                      # same message twice
+clash = conjunctive({N: 0.9, OMEGA: 0.1}, {D: 0.9, OMEGA: 0.1})
+assert abs(clash[EMPTY] - 0.81) < 1e-9                              # TBM keeps the conflict
+dm, k = dempster({N: 0.9, OMEGA: 0.1}, {D: 0.9, OMEGA: 0.1})
+assert abs(dm[N] - 0.4737) < 1e-4                                   # Dempster's confident 50/50
+three = conjunctive({N: 0.6, OMEGA: 0.4}, {D: 0.5, OMEGA: 0.5}, {N: 0.5, OMEGA: 0.5})
+assert abs(three[EMPTY] - 0.40) < 1e-9 and abs(three[N] - 0.40) < 1e-9
+attack, normality, detector = {D: 0.6, OMEGA: 0.4}, {ABNORMAL: 0.8, OMEGA: 0.2}, {U: 0.7, OMEGA: 0.3}
+top = lambda bet: max(bet.items(), key=lambda kv: kv[1])[0]
+assert top(pignistic(conjunctive(attack, normality))) == "DDoS"     # 58% mechanism
+assert top(pignistic(conjunctive(attack, normality, detector))) == "U"  # 70% mechanism
+soft = conjunctive(discount(normality, 0.5), {N: 0.7, OMEGA: 0.3})
+assert abs(soft[EMPTY] - 0.28) < 1e-9 and abs(soft[N] - 0.42) < 1e-9   # drift referee
+lean = {s: (1.0 if s == "DDoS" else 0.7) for s in STATES}
+silent = dict.fromkeys(STATES, 1.0)
+assert abs(necessity(possibility_min(lean, silent), {"DDoS"}) - 0.30) < 1e-9   # window A
+assert abs(necessity(possibility_min(lean, lean), {"DDoS"}) - 0.30) < 1e-9     # window B, minimum
+assert abs(necessity(possibility_product(lean, lean), {"DDoS"}) - 0.51) < 1e-9 # window B, product
+```
+
+**Further tests to add, with the target numbers:**
+- Cautious: 0.30 and 0.50 (Section 170.6).
+- PCR6 clash: N 0.495, D 0.495, Ω 0.01 (Section 171.2).
+- Possibility minimum example: N 0.4, D 0.7, conflict 0.3.
+- Dubois and Prade transformation: 0.80, 0.15, 0.05 becomes 1.0, 0.20, 0.05.
+- Normality agreement example: DDoS 0.60, abnormal 0.32, Ω 0.08.
+
+---
+
+## 178. Gaps and existing findings usable in the literature review
+
+### 178.1 Existing findings (with read levels)
+| Finding | Source | Read |
+|---|---|---|
+| Raw CICIoT2023: 1,098,191 benign of 46,776,700 rows (about 2.35%); 54.8% exact duplicates among valid rows | arXiv 2608.10349 | A |
+| Leakage-controlled CICIoT2023: best macro-F1 0.733 ± 0.098 (XGBoost), known families only | Electronics 15(22):5421, 2026 | A |
+| OpenTriIDS: open-set macro-F1 76.81% with prototype rejection, 52.72% Random Forest open-set baseline, 91.07% closed set | Sensors 26(20):6369, 2026 | F (abstract and intro), A (tables) |
+| XGBoost unseen-family evaluation: 0.9566 closed-world, 0.8194 unseen-family mean (column labels unverified) | Sensors 26(10):3005, 2026 | A |
+| Zaro (cleaned CIC-IDS2017, 1% false alarms): Random Forest 76.2%, XGBoost 40.2%, 1D-CNN 25.8%, FT-Transformer 22.8%; Isolation Forest 10.5%, autoencoder 4.6% despite AUROC 0.88 and 0.90 | arXiv 2611.00713 | F |
+| Arp et al.: data snooping in 57% of 30 top security ML papers (at least partly in 73%) | USENIX Security 2022, arXiv 2010.09470 | F |
+| EviDS-UAV: Dempster-Shafer 97.53% against averaging 97.20%, p = 0.332 | arXiv 2609.01742 | A |
+| Hammar and Stadler: intrusion prevention as optimal stopping; optimal policies are thresholds on the belief | IEEE TNSM 19(3), 2022; arXiv 2111.00289 | A |
+| On-policy methods trade sample efficiency for stability; off-policy methods reuse data but can be brittle | OpenAI Spinning Up | A |
+| A selected subset of networks can beat ensembling all of them | Zhou, Wu, Tang, Artificial Intelligence 137, 2002 | A |
+| Diminishing returns as ensembles grow | Bektas and Can, arXiv 2511.21465 | A |
+| EDL epistemic values are not faithful in absolute terms | Bengs et al., ICML 2024 | A |
+| Softmax AUROC 0.32 on zero-day botnets | Purkaystha et al., Sensors 26(18):5863 | A |
+| 5G cross-source collapse 0.998 to 0.328 | Computer Networks 2026 | A |
+
+### 178.2 Gaps (literature-level). Check each with a database sweep, and never claim "first"
+- **G-D10-1:** zero-day IDS papers score labels, while RL defense papers score actions against scripted attackers. Action-level scoring on held-out families is rare (limited search).
+- **G-D10-2:** few works compare fusion rules under correlated viewers, with an explicit unknown state and a kept conflict readout, evaluated with leave-one-family-out. Dempster-Shafer IoT fusion papers mostly use Dempster or distance-weighted averaging, and EviDS-UAV saw no gain over averaging at low conflict.
+- **G-D10-3:** how many viewers an evidential belief needs for zero-day IoT is not studied. General ensemble-size work exists (Zhou 2002; Bektas and Can 2025).
+- **G-D10-4:** possibility theory is rare in intrusion detection and is not used with RL (Premaratne et al.; Arfaoui et al. 2006, A). Possibilistic MDPs and POMDPs are planning methods (Sabbadin; Drougard et al., UAI 2013).
+- **G-D10-5:** evidential classifiers that output masses natively (EK-NN, ENN) are rarely used as viewers in IoT zero-day belief pipelines (limited search).
+- **G-D10-6:** papers rarely report how the share of unknown windows in the test set changes open-set accuracy (my observation; verify).
+- **G-D10-7:** an evidential belief with U, Ω and K used as an RL policy input was not found in a limited search. The closest works are Trust-By-Learning, Q-BIRD and BF-PPO.
+
+### 178.3 Potential outcomes and how to read them
+| Outcome | Reading | What to do |
+|---|---|---|
+| Plain averaging ties every rule | the viewers rarely conflict | keep Dempster-Shafer for its K and Ω features and for explanation; report the tie |
+| TBM equals Dempster on accuracy but gives better alarms | as expected (same ranking) | report the value of the conflict readout |
+| Possibility wins with few viewers, loses with more | the nested-evidence limit | supports keeping TBM (scaling argument) |
+| Cautious beats conjunctive | the viewers overlap | use cautious inside correlated groups |
+| With U far better on hidden families, small loss on known | U earns its place | keep U; report per group |
+| Gain appears only at a high hidden share | a test-mix effect | report per group and use a realistic mix |
+| 5th viewer adds less than the noise | lineup size is justified | report the curve |
+| 5th viewer helps only when it is a different sense | diversity, not size | build the L2 lineup |
+| Evidential classifiers win | native masses help | prefer them as viewers |
+| One family always fails | it looks benign, or its labels are off | inspect that family alone |
+
+---
+
+## 179. Open items and next steps
+1. **Before the meeting:**
+   - Answer the three spoken questions (Section 170.10).
+   - Bring five facts:
+     - the normalization formula and the seeds behind 0.28
+     - what changed between the runs
+     - which fusion rule built the belief in the 0.28 run
+     - what the 4% possibility advantage measures
+     - the per-group split of the 58% and 70%, with the false-U rate
+2. Confirm what the hidden-attack role is, and whether the 70% detector is a viewer or a rule applied after the belief.
+3. Stage 0 now: audit, window decision, frozen nested splits.
+4. Build the code skeleton (Section 177) with unit tests from this file before any run.
+5. Find and verify implementations: EVM, EK-NN and ENN in Python, CLAD and RPM-Net code (both report public code), and TabPFN's licence and size limits.
+6. Run the database sweep for gaps G-D10-1 to G-D10-7, alongside the earlier sweeps.
+7. Read in full before citing:
+   - Denœux 2008
+   - Yang and Xu 2013, and MAKER
+   - Martin and Osswald (PCR6)
+   - Murphy 2000 and Deng et al. 2004
+   - the EVM, CLAD, RPM-Net, ECOD and TabPFN papers
+8. Build the arm and ID registry: G arms against G gaps, plus the FR, B, VC, M, DH and Stage IDs.
+9. Next study topic: federated learning, re-scoped (Section 155).
+10. Carry forward all earlier open items.
+
+---
+
+## 180. References for this update (A = abstract or snippet; verify before citing)
+
+**Belief and fusion**
+- Smets and Kennes (1994), The transferable belief model, Artificial Intelligence 66(2), pp. 191 to 234.
+- Denœux (2008), Conjunctive and disjunctive combination of belief functions induced by nondistinct bodies of evidence, Artificial Intelligence 172(2 to 3), pp. 234 to 264, doi 10.1016/j.artint.2007.05.008 (A).
+- Smarandache and Dezert, Proportional conflict redistribution rules for information fusion, arXiv cs/0408064 (A).
+- Martin and Osswald, A new generalization of the proportional conflict redistribution rule stable in terms of decision, arXiv 0806.1797 (A).
+- Importance of sources using the repeated fusion method and the proportional conflict redistribution rules 5 and 6 (general PCR6 formula for two or more sources), arXiv 1004.1540 (authors to verify) (A).
+- Definition of evidence fusion rules on the basis of referee functions, arXiv 0903.1451 (A).
+- Murphy (2000), Combining belief functions when evidence conflicts, Decision Support Systems (MEMORY; verify).
+- Deng et al. (2004), distance-weighted averaging of conflicting evidence (MEMORY; verify the title and venue). Summaries: Zhou et al., PLOS ONE 2017, doi 10.1371/journal.pone.0177695 (A); arXiv 1404.4789 (A).
+- Yang and Xu (2013), Evidential reasoning rule for evidence combination, Artificial Intelligence, pp. 1 to 29 (A).
+- Yang and Xu, Maximum likelihood evidential reasoning (MAKER) (venue and year to verify) (A).
+- Zadeh (1978), Fuzzy sets as a basis for a theory of possibility, Fuzzy Sets and Systems 1 (MEMORY).
+- Dubois and Prade (1994), Possibility theory and data fusion in poorly informed environments (MEMORY).
+
+**Viewers**
+- Denœux (1995), A k-nearest neighbor classification rule based on Dempster-Shafer theory, IEEE Transactions on Systems, Man and Cybernetics 25(5), pp. 804 to 813 (A).
+- Zouhal and Denœux (1998), An evidence-theoretic k-NN rule with parameter optimization, IEEE Transactions on Systems, Man and Cybernetics Part C 28(2), pp. 263 to 271 (A).
+- Tong, Xu and Denœux, An evidential classifier based on Dempster-Shafer theory and deep learning (describes the ENN), arXiv 2103.13549 (A).
+- evclass R package (Denœux), CRAN (A).
+- Safari and Kim (2025), Enhancing IoT security and information systems resilience: an extreme value machine approach, ICIS 2025 (A).
+- Henrydoss, Cruz, Rudd, Boult et al. (2017), Incremental open set intrusion recognition using extreme value machine (A).
+- Wilkie et al. (2026), A novel contrastive loss for zero-day network intrusion detection (CLAD), IEEE TNSM, arXiv 2601.09902 (A).
+- Zhang et al. (2026), RPM-Net: reciprocal point MLP network for unknown network security threat detection, arXiv 2604.06638 (preprint) (A).
+- Li, Zhao, Hu, Botta, Ionescu and Chen, ECOD: unsupervised outlier detection using empirical cumulative distribution functions, arXiv 2201.00382 (A).
+- Two-phase dual COPOD method for anomaly detection in industrial control systems, arXiv 2305.00982 (A).
+- Lian and Guerra-Manzanares (2026), MI2DAS, arXiv 2602.23846 (A).
+- García, de Curtò, de Zarzà, Cano and Calafate (2025), Foundation models for cybersecurity: TabPFN and TabICL for tabular intrusion detection, Electronics 14(19):3792 (A).
+- Optimizing IoT intrusion detection with tabular foundation models for smart city forensics, arXiv 2604.11394 (A).
+
+**Data and evaluation**
+- Beyond detection accuracy (raw CICIoT2023 counts and duplicates), arXiv 2608.10349 (A).
+- Arp et al. (2022), Dos and don'ts of machine learning in computer security, USENIX Security, arXiv 2010.09470 (F).
+- The other evaluation sources as cited in Sections 151 to 153.
+
+**Reinforcement learning**
+- OpenAI Spinning Up: the "Algorithms" page and "Part 2: Kinds of RL Algorithms" (A).
+- Hammar and Stadler (2022), Intrusion prevention through optimal stopping, IEEE TNSM 19(3) (A).
+- Mnih et al. (2015) DQN; van Hasselt, Guez and Silver (2016) Double DQN; Schulman et al. (2017) PPO (MEMORY).
+
+**Ensembles**
+- Zhou, Wu and Tang (2002), Ensembling neural networks: many could be better than all, Artificial Intelligence 137(1 to 2), pp. 239 to 263, doi 10.1016/S0004-3702(02)00190-X (A).
+- Bektas and Can (2025), Ensemble performance through the lens of linear independence of classifier votes in data streams, arXiv 2511.21465 (A).
